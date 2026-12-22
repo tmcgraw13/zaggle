@@ -405,6 +405,9 @@ verify_jwt = false
 [functions.daily-play]
 verify_jwt = false
 
+[functions.store]
+verify_jwt = false
+
 # Push notifications: cron secret or the caller's token, checked in the function.
 [functions.notify]
 verify_jwt = false

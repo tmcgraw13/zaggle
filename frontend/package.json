@@ -16,6 +16,7 @@
     "@capacitor/preferences": "^9.0.3",
     "@capacitor/push-notifications": "^9.0.3",
     "@capacitor/share": "^9.0.3",
+    "@capgo/native-purchases": "^9.0.1",
     "@supabase/supabase-js": "^2.121.0",
     "next": "14.2.3",
     "pixi.js": "^8.1.6",

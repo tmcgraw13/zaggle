@@ -6,6 +6,7 @@ import GameRoom from "./(game-components)/GameRoom";
 import ProfileEditor from "./(game-components)/ProfileEditor";
 import socket from "@/utils/socket";
 import { IconType } from "@/utils/randomIcon";
+import { getSupabase } from "@/lib/supabase";
 import { useAuth } from "@/components/auth/AuthProvider";
 import SignIn from "@/components/auth/SignIn";
 import Link from "next/link";
@@ -22,6 +23,8 @@ export default function RoomPage() {
     </Suspense>
   );
 }
+
+const accessToken = async () => (await getSupabase().auth.getSession()).data.session?.access_token;
 
 /** Shown for room links while the live_games flag is off. */
 function LiveGamesOff() {
@@ -58,11 +61,15 @@ function Room() {
     if (status !== "ready" || !profile || !roomCode) return;
     if (joinedAs.current === profile.display_name) return;
     joinedAs.current = profile.display_name;
-    socket.emit("join_game", {
-      gameCode: roomCode,
-      playerName: profile.display_name,
-      playerIcon: profile.icon,
-    });
+    // The game server uses the token to check who owns limited-edition characters.
+    accessToken().then((token) =>
+      socket.emit("join_game", {
+        gameCode: roomCode,
+        playerName: profile.display_name,
+        playerIcon: profile.icon,
+        accessToken: token,
+      })
+    );
   }, [status, profile, roomCode]);
 
   const handleProfileSave = async (newName: string, newIcon: IconType) => {
@@ -74,6 +81,7 @@ function Room() {
       oldUsername: profile.display_name,
       newUsername: newName,
       newIcon,
+      accessToken: await accessToken(),
     });
     joinedAs.current = newName;
     await saveProfile(newName, newIcon);

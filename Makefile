@@ -29,7 +29,7 @@ NPX      := cd $(FRONTEND) && npx
         db-start db-stop db-status db-logs migrate env-local admin-grant cron-setup drop-now \
         ios-local android-local \
         check-creds creds-show app-prod ios-prod ios-archive verify-ios android-prod \
-        link db-push-prod functions-deploy secrets-prod admin-grant-prod cron-setup-prod \
+        link db-push-prod functions-deploy secrets-prod store-secrets-prod admin-grant-prod cron-setup-prod \
         icons clean
 
 # ============================================================
@@ -142,6 +142,7 @@ help:
 	@echo "  link              Link the cloud project: REF=<project-ref>"
 	@echo "  db-push-prod      Push migrations to the production database"
 	@echo "  functions-deploy  Deploy Edge Functions to production"
+	@echo "  store-secrets-prod  Set Stripe, Apple and Google store keys from pass"
 	@echo "  secrets-prod      Set Edge Function secrets (AI keys, APNs, FCM) from pass"
 	@echo "  admin-grant-prod  Make a production player admin: PHONE=+1..."
 	@echo "  cron-setup-prod   Wire the 4am drop on production (run once)"
@@ -358,6 +359,7 @@ functions-deploy:
 	supabase functions deploy daily-challenge --no-verify-jwt
 	supabase functions deploy ai-keys --no-verify-jwt
 	supabase functions deploy daily-play --no-verify-jwt
+	supabase functions deploy store --no-verify-jwt
 	supabase functions deploy notify --no-verify-jwt
 	@echo "Done. Check secrets with: supabase secrets list"
 
@@ -374,6 +376,25 @@ secrets-prod:
 	set_from_pass APNS_KEY_ID apns-key-id; \
 	set_from_pass FCM_SERVICE_ACCOUNT fcm-service-account; \
 	supabase secrets set APNS_TEAM_ID=T654YTLX6K APNS_BUNDLE_ID=com.tek19.zaggle >/dev/null && echo "  set APNS_TEAM_ID, APNS_BUNDLE_ID"
+
+# Character store. Each entry is optional; a store without its keys can't sell.
+#   pass insert zaggle/prod/stripe-secret-key             # sk_live_... or rk_live_...
+#   pass insert -m zaggle/prod/apple-iap-key-p8           # App Store Connect > Integrations > In-App Purchase
+#   pass insert zaggle/prod/apple-iap-key-id
+#   pass insert zaggle/prod/apple-iap-issuer-id
+#   pass insert -m zaggle/prod/google-play-service-account  # JSON with Play Console order access
+PROD_SITE_URL ?= https://zaggle.io
+store-secrets-prod:
+	@put() { v="$$(pass show $(PASS_PREFIX)/$$2 2>/dev/null)"; \
+	  if [ -n "$$v" ]; then supabase secrets set "$$1=$$v" >/dev/null && echo "  set $$1"; \
+	  else echo "  skip $$1 (no $(PASS_PREFIX)/$$2)"; fi; }; \
+	echo "Setting character store secrets on the linked project:"; \
+	put STRIPE_SECRET_KEY stripe-secret-key; \
+	put APPLE_IAP_KEY apple-iap-key-p8; \
+	put APPLE_IAP_KEY_ID apple-iap-key-id; \
+	put APPLE_IAP_ISSUER_ID apple-iap-issuer-id; \
+	put GOOGLE_PLAY_SERVICE_ACCOUNT google-play-service-account; \
+	supabase secrets set SITE_URL=$(PROD_SITE_URL) >/dev/null && echo "  set SITE_URL=$(PROD_SITE_URL)"
 
 admin-grant-prod:
 	@[ -n "$(PHONE)" ] || { echo "Usage: make admin-grant-prod PHONE=+1... (sign in with that number in the app first)"; exit 1; }

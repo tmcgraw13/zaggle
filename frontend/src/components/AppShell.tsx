@@ -3,6 +3,12 @@
 import { usePathname } from "next/navigation";
 import Navbar from "./Navbar";
 import { AuthProvider } from "./auth/AuthProvider";
+import { usePurchaseRecovery } from "@/lib/store";
+
+function PurchaseRecovery() {
+  usePurchaseRecovery();
+  return null;
+}
 
 /** Fixed top navbar on every page except home, which already shows the big logo. */
 export default function AppShell({ children }: { children: React.ReactNode }) {
@@ -10,6 +16,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthProvider>
+      <PurchaseRecovery />
       {showNavbar && (
         <div className="fixed inset-x-0 top-0 z-50" style={{ paddingTop: "env(safe-area-inset-top)" }}>
           <Navbar />

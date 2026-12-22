@@ -8,7 +8,7 @@ import { getSupabase, supabaseConfigured } from "./supabase";
  * Admins flip them in the dashboard. Until they load, every flag reads as
  * its default here, so nothing flashes on and then off.
  */
-const DEFAULTS: Record<string, boolean> = { live_games: true, daily_reminders: false, nudges: false };
+const DEFAULTS: Record<string, boolean> = { live_games: true, daily_reminders: false, nudges: false, character_store: false };
 
 let cache: Record<string, boolean> | null = null;
 let inflight: Promise<Record<string, boolean>> | null = null;

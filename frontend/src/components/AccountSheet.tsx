@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { FiBarChart2, FiLogOut, FiTrash2, FiUsers, FiX } from "react-icons/fi";
+import { FiBarChart2, FiLogOut, FiStar, FiTrash2, FiUsers, FiX } from "react-icons/fi";
 import Sheet from "./Sheet";
 import CharacterPicker from "./CharacterPicker";
 import { useAuth } from "./auth/AuthProvider";
 import { IconType } from "@/utils/randomIcon";
 import { prettyPhone } from "@/lib/phone";
+import { useFlags } from "@/lib/flags";
+import { useOwnedCharacters } from "@/lib/store";
 
 export default function AccountSheet({ onClose }: { onClose: () => void }) {
   const { profile, session, isAdmin, saveProfile, signOut, deleteAccount } = useAuth();
@@ -16,6 +18,8 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const storeOpen = useFlags().character_store;
+  const ownsLimited = useOwnedCharacters().length > 0;
 
   if (!profile) return null;
   const changed = name.trim() !== profile.display_name || icon !== profile.icon;
@@ -74,6 +78,11 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
           <Link href="/friends" onClick={onClose} className="btn-ghost w-full">
             <FiUsers size={16} /> Friends
           </Link>
+          {(storeOpen || ownsLimited || isAdmin) && (
+            <Link href="/characters" onClick={onClose} className="btn-ghost w-full">
+              <FiStar size={16} /> Limited editions
+            </Link>
+          )}
           {isAdmin && (
             <Link href="/admin" onClick={onClose} className="btn-grape w-full">
               <FiBarChart2 size={16} /> Admin dashboard
@@ -94,6 +103,7 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
             <div className="rounded-2xl border border-rose-400/30 bg-rose-500/10 p-4 space-y-3">
               <p className="text-sm text-white/80">
                 This permanently deletes your account, name and character. It can&apos;t be undone.
+                {ownsLimited && " You'll also lose your limited-edition characters."}
               </p>
               <div className="flex gap-2">
                 <button className="btn-ghost flex-1 py-3" onClick={() => setConfirmDelete(false)} disabled={busy}>

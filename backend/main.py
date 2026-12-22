@@ -5,6 +5,7 @@ from validator import Validator
 from timert import Timer
 from player import Player
 from game_data import GameData
+from ownership import can_use_icon
 # Importing flask module in the project is mandatory
 # An object of Flask class is our WSGI application.
 from flask import Flask, jsonify, request
@@ -246,7 +247,13 @@ def play():
 #           WebSocket Routes - Flask-SocketIO            #
 # ------------------------------------------------------ #
 
-AVAILABLE_ICONS = ["dog", "water", "fire", "penguin", "christmas", "computer"]
+AVAILABLE_ICONS = [
+    "dog", "water", "fire", "penguin", "christmas", "computer",
+    "cat", "frog", "ghost", "robot", "octopus", "ufo",
+    "panda", "dino", "shark", "unicorn", "bee", "cactus", "pizza", "astronaut",
+    "owl", "turtle", "crab", "chick", "snowman",
+    "mushroom", "donut", "wizard", "ninja", "volcano",
+]
 
 def get_available_icon(game_data):
     """Get an icon that isn't already taken by another player."""
@@ -263,6 +270,8 @@ def on_join(data):
         game_code: str = data['gameCode']
         player_name: str = data['playerName']
         player_icon: str = data.get('playerIcon', None)
+        if player_icon and not can_use_icon(player_icon, data.get('accessToken')):
+            player_icon = None
 
         # Check if the game code exists; if not, initialize it
         if game_code not in games:
@@ -361,6 +370,8 @@ def on_update_profile(data):
     old_username = data.get('oldUsername')
     new_username = data.get('newUsername')
     new_icon = data.get('newIcon')
+    if new_icon and not can_use_icon(new_icon, data.get('accessToken')):
+        new_icon = None  # keep the current one
 
     print(f"Updating profile: {old_username} -> {new_username}, icon: {new_icon}")
 

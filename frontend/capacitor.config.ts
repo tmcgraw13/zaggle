@@ -20,6 +20,8 @@ const config: CapacitorConfig = {
   },
   server: local ? { cleartext: true } : undefined,
   plugins: {
+    // Purchases are finished only after our server has verified them (src/lib/store.ts).
+    NativePurchases: { autoFinishTransactions: false },
     // Show reminders and nudges even while the app is open.
     PushNotifications: { presentationOptions: ["badge", "sound", "alert"] },
   },
