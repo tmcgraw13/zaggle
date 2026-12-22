@@ -30,7 +30,7 @@ NPX      := cd $(FRONTEND) && npx
         ios-local android-local \
         check-creds creds-show app-prod ios-prod ios-archive verify-ios android-prod \
         link db-push-prod functions-deploy secrets-prod store-secrets-prod admin-grant-prod cron-setup-prod \
-        icons clean
+        icons characters clean
 
 # ============================================================
 # CREDENTIALS  (production only)
@@ -149,6 +149,7 @@ help:
 	@echo ""
 	@echo "UTILITIES"
 	@echo "  icons             Regenerate app icons + splash from frontend/assets/*.svg"
+	@echo "  characters        Rebuild the character GIFs from tools/character-art"
 	@echo "  clean             Stop containers, remove build output"
 	@echo ""
 
@@ -422,6 +423,9 @@ icons:
 	cp $(FRONTEND)/assets/splash.png $(FRONTEND)/assets/splash-dark.png
 	$(NPX) capacitor-assets generate --iconBackgroundColor '#0B0B12' --iconBackgroundColorDark '#0B0B12' \
 		--splashBackgroundColor '#0B0B12' --splashBackgroundColorDark '#0B0B12'
+
+characters:
+	PYTHONDONTWRITEBYTECODE=1 python3 -W ignore tools/character-art/build.py
 
 clean:
 	$(COMPOSE) down --rmi local --volumes
