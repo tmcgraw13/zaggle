@@ -674,7 +674,7 @@ function FeatureRow({
       )}
       {currentModel && selectedKey && currentModel.provider !== selectedKey.provider && (
         <p className="text-amber-300 text-xs">
-          ! {currentModel.label} is a {PROVIDER_NAME[currentModel.provider]} model but this key is {PROVIDER_NAME[selectedKey.provider]}, so this feature won&apos;t run.
+          ! {currentModel.label} is an {PROVIDER_NAME[currentModel.provider]} model but this key is for {PROVIDER_NAME[selectedKey.provider]}, so this feature won&apos;t run until you pick a matching model.
         </p>
       )}
       {selectedKey && !selectedKey.enabled && (
