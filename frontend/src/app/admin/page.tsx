@@ -286,7 +286,7 @@ function AdminDashboard() {
 
         <section className="space-y-3">
           <h2 className="label">AI models &amp; prices</h2>
-          <ModelsPanel models={models} features={features} onChanged={load} />
+          <ModelsPanel models={models} features={features} keys={keys} onChanged={load} />
         </section>
 
         {/* Daily challenge */}
@@ -667,6 +667,16 @@ function FeatureRow({
           </select>
         </label>
       </div>
+      {choices.length === 0 && selectedKey && (
+        <p className="text-amber-300 text-xs">
+          ! No {PROVIDER_NAME[selectedKey.provider]} models yet. Add one under <b>AI models &amp; prices</b> below, then pick it here.
+        </p>
+      )}
+      {currentModel && selectedKey && currentModel.provider !== selectedKey.provider && (
+        <p className="text-amber-300 text-xs">
+          ! {currentModel.label} is a {PROVIDER_NAME[currentModel.provider]} model but this key is {PROVIDER_NAME[selectedKey.provider]}, so this feature won&apos;t run.
+        </p>
+      )}
       {selectedKey && !selectedKey.enabled && (
         <p className="text-amber-300 text-xs">! The selected key is disabled, so this feature won&apos;t make AI calls.</p>
       )}
@@ -803,11 +813,35 @@ function ChallengePanel({
   );
 }
 
-function ModelsPanel({ models, features, onChanged }: { models: AiModel[]; features: AiFeature[]; onChanged: () => void }) {
+function ModelsPanel({
+  models,
+  features,
+  keys,
+  onChanged,
+}: {
+  models: AiModel[];
+  features: AiFeature[];
+  keys: AiKey[];
+  onChanged: () => void;
+}) {
   const [form, setForm] = useState({ provider: "openai" as Provider, model: "", label: "", input: "", output: "", cache: "" });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inUse = new Set(features.map((f) => f.model));
+
+  // Offer the models the provider's key can actually use, so IDs don't have to be typed.
+  const [available, setAvailable] = useState<Record<string, string[]>>({});
+  const providerKey = keys.find((k) => k.provider === form.provider && k.enabled);
+  useEffect(() => {
+    if (!providerKey || available[form.provider]) return;
+    getSupabase()
+      .functions.invoke("ai-keys", { body: { action: "models", key_id: providerKey.id } })
+      .then(({ data }) => {
+        const list = (data as { models?: string[] } | null)?.models;
+        if (list) setAvailable((a) => ({ ...a, [form.provider]: list }));
+      });
+  }, [providerKey, form.provider, available]);
+  const suggestions = (available[form.provider] ?? []).filter((id) => !models.some((m) => m.model === id));
 
   const run = async (id: string, fn: () => PromiseLike<{ error: { message: string } | null }>) => {
     setBusy(id);
@@ -907,14 +941,29 @@ function ModelsPanel({ models, features, onChanged }: { models: AiModel[]; featu
             <option value="openai">OpenAI</option>
             <option value="anthropic">Anthropic</option>
           </select>
-          <input
-            className="field !text-sm !py-2.5 font-mono"
-            placeholder="Model ID"
-            value={form.model}
-            onChange={(e) => setForm({ ...form, model: e.target.value.trim() })}
-            spellCheck={false}
-            autoCapitalize="none"
-          />
+          {suggestions.length > 0 ? (
+            <select
+              className="field !text-sm !py-2.5 font-mono"
+              value={form.model}
+              onChange={(e) => setForm({ ...form, model: e.target.value })}
+            >
+              <option value="">Choose a model…</option>
+              {suggestions.map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              className="field !text-sm !py-2.5 font-mono"
+              placeholder={providerKey ? "Loading models…" : "Model ID"}
+              value={form.model}
+              onChange={(e) => setForm({ ...form, model: e.target.value.trim() })}
+              spellCheck={false}
+              autoCapitalize="none"
+            />
+          )}
           <input
             className="field !text-sm !py-2.5 col-span-2"
             placeholder="Display name (optional)"

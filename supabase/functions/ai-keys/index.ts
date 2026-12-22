@@ -1,6 +1,7 @@
 // Admin-only: check that a stored Anthropic or OpenAI key works.
 //
-// POST { action: "test", key_id: "<uuid>" }
+// POST { action: "test", key_id: "<uuid>" }    check the key works
+// POST { action: "models", key_id: "<uuid>" }  chat models the key can use (for the admin's model picker)
 //
 // Uses each provider's Models API (no tokens are billed) and records the result on the
 // key row so the admin panel can show a green/red status.
@@ -33,12 +34,18 @@ Deno.serve(async (req) => {
   if (!adminRow) return json({ error: "Admins only" }, 403);
 
   const body = await req.json().catch(() => ({}));
-  if (body.action !== "test" || typeof body.key_id !== "string") return json({ error: "Expected { action: 'test', key_id }" }, 400);
+  if ((body.action !== "test" && body.action !== "models") || typeof body.key_id !== "string") {
+    return json({ error: "Expected { action: 'test' | 'models', key_id }" }, 400);
+  }
 
   const { data: apiKey, error } = await admin.rpc("get_ai_key", { p_key_id: body.key_id });
   if (error || !apiKey) return json({ error: "Key not found" }, 404);
 
   const { data: keyRow } = await admin.from("ai_keys").select("provider").eq("id", body.key_id).maybeSingle();
+  if (body.action === "models") {
+    const models = keyRow?.provider === "openai" ? await openAIChatModels(apiKey as string) : await anthropicModels(apiKey as string);
+    return models ? json({ models }) : json({ error: "Couldn't list models with this key" }, 502);
+  }
   const result = keyRow?.provider === "openai" ? await testOpenAI(apiKey as string) : await testAnthropic(apiKey as string);
   const { ok, note } = result;
 
@@ -76,5 +83,30 @@ async function testOpenAI(apiKey: string): Promise<{ ok: boolean; note: string }
     return { ok: false, note: `OpenAI API error ${res.status}` };
   } catch {
     return { ok: false, note: "Couldn't reach the OpenAI API" };
+  }
+}
+
+// Model IDs that aren't for text chat (audio, images, embeddings, ...).
+const NOT_CHAT = /(audio|tts|transcribe|whisper|realtime|image|embedding|moderation|search|live|translate|codex|healthcare|dall-e|davinci|babbage)/;
+
+async function openAIChatModels(apiKey: string): Promise<string[] | null> {
+  const res = await fetch("https://api.openai.com/v1/models", { headers: { authorization: `Bearer ${apiKey}` } });
+  if (!res.ok) return null;
+  const data = (await res.json()) as { data: { id: string }[] };
+  return data.data
+    .map((m) => m.id)
+    // Skip dated snapshots (gpt-x-2025-01-01) when the undated alias exists; keep the list short.
+    .filter((id) => !NOT_CHAT.test(id) && !/-\d{4}-\d{2}-\d{2}$/.test(id))
+    .sort()
+    .reverse();
+}
+
+async function anthropicModels(apiKey: string): Promise<string[] | null> {
+  try {
+    const client = new Anthropic({ apiKey, maxRetries: 0 });
+    const page = await client.models.list({ limit: 100 });
+    return page.data.map((m) => m.id);
+  } catch {
+    return null;
   }
 }
