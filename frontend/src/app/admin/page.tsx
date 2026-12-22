@@ -287,7 +287,7 @@ function AdminDashboard() {
 
         <section className="space-y-3">
           <h2 className="label">AI models &amp; prices</h2>
-          <ModelsPanel models={models} features={features} keys={keys} onChanged={load} />
+          <ModelsPanel models={models} features={features} onChanged={load} />
         </section>
 
         {/* Daily challenge */}
@@ -856,32 +856,15 @@ function ChallengePanel({
 function ModelsPanel({
   models,
   features,
-  keys,
   onChanged,
 }: {
   models: AiModel[];
   features: AiFeature[];
-  keys: AiKey[];
   onChanged: () => void;
 }) {
-  const [form, setForm] = useState({ provider: "openai" as Provider, model: "", label: "", input: "", output: "", cache: "" });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inUse = new Set(features.map((f) => f.model));
-
-  // Offer the models the provider's key can actually use, so IDs don't have to be typed.
-  const [available, setAvailable] = useState<Record<string, string[]>>({});
-  const providerKey = keys.find((k) => k.provider === form.provider && k.enabled);
-  useEffect(() => {
-    if (!providerKey || available[form.provider]) return;
-    getSupabase()
-      .functions.invoke("ai-keys", { body: { action: "models", key_id: providerKey.id } })
-      .then(({ data }) => {
-        const list = (data as { models?: string[] } | null)?.models;
-        if (list) setAvailable((a) => ({ ...a, [form.provider]: list }));
-      });
-  }, [providerKey, form.provider, available]);
-  const suggestions = (available[form.provider] ?? []).filter((id) => !models.some((m) => m.model === id));
 
   const run = async (id: string, fn: () => PromiseLike<{ error: { message: string } | null }>) => {
     setBusy(id);
@@ -890,20 +873,6 @@ function ModelsPanel({
     setBusy(null);
     if (error) setError(error.message);
     onChanged();
-  };
-
-  const add = (e: React.FormEvent) => {
-    e.preventDefault();
-    run("add", () =>
-      getSupabase().from("ai_models").insert({
-        provider: form.provider,
-        model: form.model.trim(),
-        label: form.label.trim() || form.model.trim(),
-        input_usd: Number(form.input) || 0,
-        output_usd: Number(form.output) || 0,
-        cache_read_usd: Number(form.cache) || 0,
-      })
-    ).then(() => setForm({ ...form, model: "", label: "", input: "", output: "", cache: "" }));
   };
 
   const setPrice = (m: AiModel, field: "input_usd" | "output_usd" | "cache_read_usd", value: string) => {
@@ -915,7 +884,7 @@ function ModelsPanel({
   return (
     <div className="space-y-3">
       <p className="text-white/50 text-sm">
-        Prices are USD per million tokens and only drive the estimated cost column. Providers don&apos;t share prices
+        Models show up here when you pick them for a feature. Prices are USD per million tokens and only drive the estimated cost column. Providers don&apos;t share prices
         through their API, so copy them from the provider&apos;s pricing page. Exact billed totals are in the provider&apos;s
         dashboard.
       </p>
@@ -970,56 +939,6 @@ function ModelsPanel({
           </tbody>
         </table>
       </div>
-
-      <form onSubmit={add} className="glass !rounded-2xl p-4 space-y-3">
-        <p className="font-bold text-sm">Add a model</p>
-        <div className="grid grid-cols-2 gap-2">
-          <select
-            className="field !text-sm !py-2.5"
-            value={form.provider}
-            onChange={(e) => setForm({ ...form, provider: e.target.value as Provider })}
-          >
-            <option value="openai">OpenAI</option>
-            <option value="anthropic">Anthropic</option>
-          </select>
-          {suggestions.length > 0 ? (
-            <select
-              className="field !text-sm !py-2.5 font-mono"
-              value={form.model}
-              onChange={(e) => setForm({ ...form, model: e.target.value })}
-            >
-              <option value="">Choose a model…</option>
-              {suggestions.map((id) => (
-                <option key={id} value={id}>
-                  {id}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              className="field !text-sm !py-2.5 font-mono"
-              placeholder={providerKey ? "Loading models…" : "Model ID"}
-              value={form.model}
-              onChange={(e) => setForm({ ...form, model: e.target.value.trim() })}
-              spellCheck={false}
-              autoCapitalize="none"
-            />
-          )}
-          <input
-            className="field !text-sm !py-2.5 col-span-2"
-            placeholder="Display name (optional)"
-            value={form.label}
-            maxLength={40}
-            onChange={(e) => setForm({ ...form, label: e.target.value })}
-          />
-          <input className="field !text-sm !py-2.5" placeholder="Input $/M" inputMode="decimal" value={form.input} onChange={(e) => setForm({ ...form, input: e.target.value })} />
-          <input className="field !text-sm !py-2.5" placeholder="Output $/M" inputMode="decimal" value={form.output} onChange={(e) => setForm({ ...form, output: e.target.value })} />
-          <input className="field !text-sm !py-2.5 col-span-2" placeholder="Cached input $/M (optional)" inputMode="decimal" value={form.cache} onChange={(e) => setForm({ ...form, cache: e.target.value })} />
-        </div>
-        <button type="submit" className="btn-zap w-full py-3" disabled={!form.model || !!busy}>
-          {busy === "add" ? "Adding…" : "Add model"}
-        </button>
-      </form>
     </div>
   );
 }
