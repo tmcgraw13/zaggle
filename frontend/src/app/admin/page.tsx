@@ -915,8 +915,9 @@ function ModelsPanel({
   return (
     <div className="space-y-3">
       <p className="text-white/50 text-sm">
-        Prices are USD per million tokens and only drive the cost column. Enter what your provider charges you; the model
-        ID must match the provider&apos;s exactly (for example the name shown in the OpenAI dashboard).
+        Prices are USD per million tokens and only drive the estimated cost column. Providers don&apos;t share prices
+        through their API, so copy them from the provider&apos;s pricing page. Exact billed totals are in the provider&apos;s
+        dashboard.
       </p>
       {error && <p className="text-rose-400 text-sm">{error}</p>}
       <div className="glass !rounded-2xl p-4 overflow-x-auto">
@@ -931,13 +932,13 @@ function ModelsPanel({
             </tr>
           </thead>
           <tbody className="divide-y divide-white/5">
-            {models.map((m) => (
-              <tr key={m.model} className={m.selectable ? "" : "opacity-50"}>
+            {/* Fallback-only models are priced for logging but not worth showing. */}
+            {models.filter((m) => m.selectable).map((m) => (
+              <tr key={m.model}>
                 <td className="py-2 pr-2">
                   <span className="font-semibold">{m.label}</span>
                   <span className="block text-[11px] text-white/40 font-mono">
                     {PROVIDER_NAME[m.provider]} · {m.model}
-                    {!m.selectable && " · fallback only"}
                   </span>
                 </td>
                 {(["input_usd", "output_usd", "cache_read_usd"] as const).map((f) => (

@@ -247,6 +247,9 @@ async function reviewWithOpenAI(candidates: string[], cfg: AiConfig): Promise<Re
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      // Exactly what leaves Zaggle: the review rules and the three letter
+      // sequences. No player data, ids or dates. Not stored by OpenAI, reply
+      // forced into the strict schema below, and capped in size.
       body: JSON.stringify({
         model: cfg.model,
         messages: [
@@ -254,6 +257,8 @@ async function reviewWithOpenAI(candidates: string[], cfg: AiConfig): Promise<Re
           { role: "user", content: candidatesPrompt(candidates) },
         ],
         response_format: { type: "json_schema", json_schema: { name: "letter_review", strict: true, schema: REVIEW_JSON_SCHEMA } },
+        store: false,
+        max_completion_tokens: 8000,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -274,6 +279,9 @@ async function reviewWithOpenAI(candidates: string[], cfg: AiConfig): Promise<Re
       return { review: null, status: "refused", model: data.model ?? cfg.model, usage, error: `Declined: ${message.refusal}` };
     }
     const parsed = ReviewSchema.safeParse(JSON.parse(message?.content ?? "null"));
+    if (data.choices?.[0]?.finish_reason === "length") {
+      return { review: null, status: "error", model: data.model ?? cfg.model, usage, error: "OpenAI reply hit the size cap before finishing" };
+    }
     if (!parsed.success) {
       return { review: null, status: "error", model: data.model ?? cfg.model, usage, error: "No parsable review from OpenAI" };
     }
