@@ -169,18 +169,12 @@ ssh-add ~/.ssh/id_rsa
 
 
 
-### Running Docker Compose with Profiles
-
-#### For Development
+### Running with Docker Compose
 
 ```bash
-docker-compose --profile dev up --build
-```
-
-#### For Production
-
-```bash
-NODE_ENV=production docker-compose --profile prod up --build
+make start   # build and start (frontend http://localhost:3000, backend :8081)
+make stop    # stop and remove containers
+make help    # list all commands
 ```
 
 # Get Your Local IP for testing
