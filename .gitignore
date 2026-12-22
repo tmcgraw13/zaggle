@@ -39,3 +39,18 @@ yarn-error.log*
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# Supabase local secrets
+supabase/.env
+supabase/functions/.env
+supabase/.temp
+supabase/.branches
+
+# Next.js env with local Supabase keys (written by `make env-local`)
+.env.development.local
+
+# Capacitor build output copied into the native projects
+frontend/ios/App/App/public
+frontend/android/app/src/main/assets/public
+frontend/ios/App/build
+frontend/build

@@ -1,27 +1,391 @@
+# ============================================================
+# Zaggle - Development Makefile
+# ============================================================
+#
+# Targets are grouped by the environment they touch (same layout as va-vino):
+#
+#   SETUP        - one-time, environment independent
+#   LOCAL        - Docker Compose (web + Flask) and the Supabase CLI stack on
+#                  localhost. Never reads the pass store.
+#   PRODUCTION   - the cloud Supabase project and release app builds.
+#                  Credentials come from pass (zaggle/prod/...) or the command line.
+#   UTILITIES    - icons, cleanup.
+#
+#   make help         - Show all commands
+#   make setup        - First-time setup
+#   make start        - Supabase + web (http://localhost:3000) + game server (:8081)
+#   make ios-local    - Run the iOS app in the simulator against local services
+#
+# ============================================================
+
 .DEFAULT_GOAL := help
-.PHONY: help start stop restart logs ps clean
 
-COMPOSE := docker compose
+COMPOSE  := docker compose
+FRONTEND := frontend
+NPX      := cd $(FRONTEND) && npx
 
-help: ## Show available commands
-	@echo "Zaggle (Docker Compose) - available make targets:"
+.PHONY: help setup \
+        start stop restart logs ps \
+        db-start db-stop db-status db-logs migrate env-local admin-grant cron-setup drop-now \
+        ios-local android-local \
+        check-creds creds-show app-prod ios-prod ios-archive verify-ios android-prod \
+        link db-push-prod functions-deploy secrets-prod admin-grant-prod cron-setup-prod \
+        icons clean
+
+# ============================================================
+# CREDENTIALS  (production only)
+# ============================================================
+# Release builds embed the Supabase URL and anon (publishable) key at build
+# time. Production targets load them from the pass store; nothing is typed on
+# the command line and no plaintext prod file exists on disk.
+#
+# One-time setup:
+#   pass insert zaggle/prod/supabase-url          # https://<ref>.supabase.co
+#   pass insert zaggle/prod/supabase-anon-key     # publishable key
+#   pass insert zaggle/prod/supabase-db-password  # for db-push-prod
+#   pass insert zaggle/prod/anthropic-api-key     # for secrets-prod
+#   pass insert zaggle/prod/android-keystore-password
+#   pass insert zaggle/prod/android-key-password
+#
+# Local targets never touch pass: local Supabase keys are read from the running
+# stack (`supabase status`), so `make start` never prompts for a GPG passphrase.
+#
+# To build against another project, override on the command line:
+#   make app-prod SUPABASE_URL=https://<ref>.supabase.co SUPABASE_ANON_KEY=...
+
+PASS_PREFIX ?= zaggle/prod
+from_pass = $(shell pass show $(PASS_PREFIX)/$(1) 2>/dev/null | head -1)
+
+PROD_TARGETS = app-prod ios-prod ios-archive android-prod creds-show
+$(PROD_TARGETS): SUPABASE_URL ?= $(call from_pass,supabase-url)
+$(PROD_TARGETS): SUPABASE_ANON_KEY ?= $(call from_pass,supabase-anon-key)
+
+# Game server URL baked into release apps. Must be HTTPS: iOS and Android
+# block plain-http traffic in release builds.
+PROD_SERVER_URL ?= https://zaggle.io:8081
+
+# Local values, read from the running Supabase stack.
+local_env = $(shell cd $(CURDIR) && supabase status -o env 2>/dev/null | grep -E '^$(1)=' | cut -d= -f2- | tr -d '"')
+
+LOCAL_NOTE = @echo "═══ LOCAL services in use - Supabase at http://127.0.0.1:55321 ═══"
+PROD_NOTE  = @echo "═══ PRODUCTION credentials in use - from pass ($(PASS_PREFIX)) → $(SUPABASE_URL) ═══"
+
+# Fail early with a readable message rather than shipping a broken build.
+check-creds:
+	@missing=""; \
+	[ -n "$(SUPABASE_URL)" ]      || missing="$$missing SUPABASE_URL"; \
+	[ -n "$(SUPABASE_ANON_KEY)" ] || missing="$$missing SUPABASE_ANON_KEY"; \
+	if [ -n "$$missing" ]; then \
+		echo "Missing credentials:$$missing"; \
+		echo ""; \
+		echo "Production targets read these from pass:"; \
+		echo "  pass insert $(PASS_PREFIX)/supabase-url"; \
+		echo "  pass insert $(PASS_PREFIX)/supabase-anon-key"; \
+		echo "Run 'make creds-show' to see what a prod build would use."; \
+		exit 1; \
+	fi; \
+	case "$(SUPABASE_URL)$(PROD_SERVER_URL)" in \
+	  *localhost*|*127.0.0.1*|*10.0.2.2*) \
+		echo "Refusing to build a release against a local URL:"; \
+		echo "  SUPABASE_URL=$(SUPABASE_URL)"; \
+		echo "  PROD_SERVER_URL=$(PROD_SERVER_URL)"; \
+		exit 1;; \
+	esac; \
+	case "$(PROD_SERVER_URL)" in \
+	  https://*) ;; \
+	  *) echo "PROD_SERVER_URL must be https:// (release apps block plain http): $(PROD_SERVER_URL)"; exit 1;; \
+	esac
+
+# ============================================================
+# HELP
+# ============================================================
+
+help:
 	@echo ""
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
-		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+	@echo "Zaggle - make targets"
+	@echo ""
+	@echo "SETUP"
+	@echo "  setup             Install deps, create local env files"
+	@echo ""
+	@echo "LOCAL · Run"
+	@echo "  start             Supabase + web (http://localhost:3000) + game server (:8081)"
+	@echo "  stop              Stop web + game server (Supabase keeps running; db-stop for that)"
+	@echo "  restart / logs / ps"
+	@echo ""
+	@echo "LOCAL · Supabase"
+	@echo "  db-start          Start local Supabase (Studio: http://127.0.0.1:55323)"
+	@echo "  db-stop           Stop local Supabase"
+	@echo "  db-status         Show local URLs and keys"
+	@echo "  db-logs           Tail logs (SVC=auth for one service)"
+	@echo "  migrate           Apply pending migrations (safe, keeps data)"
+	@echo "  env-local         Write frontend/.env.development.local from the running stack"
+	@echo "  admin-grant       Make a local player admin: PHONE=+15555550100"
+	@echo "  cron-setup        Wire the 4am drop to the local functions (run once)"
+	@echo "  drop-now          Trigger today's 4am drop by hand (idempotent)"
+	@echo ""
+	@echo "LOCAL · Apps (test phone (555) 555-0100, code 123456)"
+	@echo "  ios-local         Build + run in the iOS simulator against local services"
+	@echo "  android-local     Build + run in the Android emulator against local services"
+	@echo ""
+	@echo "PRODUCTION"
+	@echo "  creds-show        Show where each build credential resolved from (masked)"
+	@echo "  app-prod          Build the web bundle with prod creds and sync into iOS + Android"
+	@echo "  ios-prod          app-prod, then open Xcode (Product > Archive to upload)"
+	@echo "  ios-archive       app-prod, then archive from the command line"
+	@echo "  verify-ios        Preflight the archive before App Store upload"
+	@echo "  android-prod      app-prod, then build a signed Play Store bundle (.aab)"
+	@echo "  link              Link the cloud project: REF=<project-ref>"
+	@echo "  db-push-prod      Push migrations to the production database"
+	@echo "  functions-deploy  Deploy Edge Functions to production"
+	@echo "  secrets-prod      Set Edge Function secrets (ANTHROPIC_API_KEY) from pass"
+	@echo "  admin-grant-prod  Make a production player admin: PHONE=+1..."
+	@echo "  cron-setup-prod   Wire the 4am drop on production (run once)"
+	@echo ""
+	@echo "UTILITIES"
+	@echo "  icons             Regenerate app icons + splash from frontend/assets/*.svg"
+	@echo "  clean             Stop containers, remove build output"
+	@echo ""
 
-start: ## Build and start containers (frontend http://localhost:3000, backend :8081)
+# ============================================================
+# SETUP
+# ============================================================
+
+setup:
+	cd $(FRONTEND) && npm install
+	@[ -f supabase/.env ] || cp supabase/.env.example supabase/.env
+	@[ -f supabase/functions/.env ] || cp supabase/functions/.env.example supabase/functions/.env
+	$(MAKE) db-start env-local
+	@echo ""
+	@echo "Done. Next: make start"
+
+# ============================================================
+# LOCAL · RUN  (Docker Compose: Next.js web + Flask game server)
+# ============================================================
+
+start: db-start env-local
+	$(LOCAL_NOTE)
 	$(COMPOSE) up --build
 
-stop: ## Stop and remove containers
+stop:
 	$(COMPOSE) down
 
-restart: stop start ## Stop, then start containers again
+restart: stop start
 
-logs: ## Follow logs from running containers
+logs:
 	$(COMPOSE) logs -f
 
-ps: ## List running containers
+ps:
 	$(COMPOSE) ps
 
-clean: ## Stop containers and remove their images and volumes
+# ============================================================
+# LOCAL · SUPABASE
+# ============================================================
+
+db-start:
+	@[ -f supabase/.env ] || cp supabase/.env.example supabase/.env
+	@[ -f supabase/functions/.env ] || cp supabase/functions/.env.example supabase/functions/.env
+	@supabase status >/dev/null 2>&1 || supabase start
+
+db-stop:
+	supabase stop
+
+db-status:
+	supabase status
+
+SVC ?=
+db-logs:
+	@if [ -n "$(SVC)" ]; then docker logs -f --tail 100 supabase_$(SVC)_zaggle; \
+	else docker ps --filter name=_zaggle --format '{{.Names}}'; echo "Pick one: make db-logs SVC=auth"; fi
+
+# Forward-only and safe on a database with data. Prefer this over a reset.
+migrate:
+	supabase migration up
+
+# Next.js reads NEXT_PUBLIC_* from this file in dev (it's gitignored).
+env-local:
+	@url="$(call local_env,API_URL)"; key="$(call local_env,ANON_KEY)"; \
+	if [ -z "$$url" ] || [ -z "$$key" ]; then echo "Local Supabase isn't running. Run: make db-start"; exit 1; fi; \
+	printf 'NEXT_PUBLIC_SUPABASE_URL=%s\nNEXT_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$$url" "$$key" > $(FRONTEND)/.env.development.local; \
+	echo "Wrote $(FRONTEND)/.env.development.local → $$url"
+
+PHONE ?=
+admin-grant:
+	@[ -n "$(PHONE)" ] || { echo "Usage: make admin-grant PHONE=+15555550100 (sign in with that number first)"; exit 1; }
+	@digits=$$(echo "$(PHONE)" | tr -cd '0-9'); \
+	docker exec supabase_db_zaggle psql -U postgres -v ON_ERROR_STOP=1 -tAc \
+	  "insert into public.admins (user_id) select id from auth.users where phone = '$$digits' on conflict do nothing returning user_id;" \
+	  | grep -q . && echo "Admin granted to $(PHONE)" || echo "No local account for $(PHONE) yet (or already admin). Sign in once, then re-run."
+
+# 4am drop wiring. The cron job (migration ..._daily_challenge_cron.sql)
+# reads the functions URL and a shared secret from Vault; the function checks
+# the same secret. From inside the db container, functions are at kong:8000.
+LOCAL_FUNCTIONS_URL := http://supabase_kong_zaggle:8000/functions/v1
+vault_upsert = DELETE FROM vault.secrets WHERE name = '$(1)'; SELECT vault.create_secret('$(2)', '$(1)');
+
+cron-setup: db-start
+	@secret=$$(grep -E '^CRON_SECRET=.' supabase/functions/.env | cut -d= -f2-); 	if [ -z "$$secret" ]; then 		secret=$$(openssl rand -hex 24); 		grep -v '^CRON_SECRET=' supabase/functions/.env > supabase/functions/.env.tmp || true; 		echo "CRON_SECRET=$$secret" >> supabase/functions/.env.tmp; mv supabase/functions/.env.tmp supabase/functions/.env; 		echo "Generated CRON_SECRET in supabase/functions/.env (restart Supabase to load it: make db-stop db-start)"; 	fi; 	docker exec supabase_db_zaggle psql -U postgres -qtA -v ON_ERROR_STOP=1 	  -c "$(call vault_upsert,zaggle_functions_url,$(LOCAL_FUNCTIONS_URL))" 	  -c "$(call vault_upsert,zaggle_cron_secret,$$secret)" >/dev/null && 	echo "Local 4am drop wired → $(LOCAL_FUNCTIONS_URL)/daily-challenge"
+
+# Same call the cron job makes. Safe to repeat: once today's challenge exists it's a no-op.
+drop-now:
+	@secret=$$(grep -E '^CRON_SECRET=.' supabase/functions/.env | cut -d= -f2-); 	[ -n "$$secret" ] || { echo "Run 'make cron-setup' first."; exit 1; }; 	curl -s -X POST "$(call local_env,API_URL)/functions/v1/daily-challenge" 	  -H "Content-Type: application/json" -H "x-cron-secret: $$secret" -d '{"action":"drop"}'; echo
+
+# ============================================================
+# LOCAL · APPS
+# ============================================================
+# The simulator reaches the Mac at 127.0.0.1; the Android emulator reaches it
+# at 10.0.2.2. CAP_ENV=local lets these debug builds use plain http.
+
+local_build = cd $(FRONTEND) && CAP_ENV=local NEXT_OUTPUT=export \
+	NEXT_PUBLIC_SUPABASE_URL=$(1) NEXT_PUBLIC_SUPABASE_ANON_KEY=$(call local_env,ANON_KEY) \
+	NEXT_PUBLIC_SERVER_URL=$(2) npx next build
+
+ios-local: db-start
+	$(LOCAL_NOTE)
+	$(call local_build,http://127.0.0.1:55321,http://127.0.0.1:8081)
+	$(NPX) cap sync ios
+	CAP_ENV=local $(NPX) cap run ios
+
+android-local: db-start
+	$(LOCAL_NOTE)
+	$(call local_build,http://10.0.2.2:55321,http://10.0.2.2:8081)
+	CAP_ENV=local $(NPX) cap sync android
+	CAP_ENV=local $(NPX) cap run android
+
+# ============================================================
+# PRODUCTION · CREDENTIALS
+# ============================================================
+
+creds-show:
+	@mask() { v="$$1"; n=$${#v}; \
+		if [ "$$n" -eq 0 ]; then echo "(empty)"; \
+		elif [ "$$n" -le 8 ]; then echo "******** [$$n chars]"; \
+		else echo "$$(printf '%s' "$$v" | cut -c1-6)…$$(printf '%s' "$$v" | rev | cut -c1-4 | rev) [$$n chars]"; fi; }; \
+	echo ""; \
+	echo "  What a prod build would use (pass prefix: $(PASS_PREFIX))"; \
+	echo "  ------------------------------------------------------------"; \
+	printf '  %-20s %s\n' "SUPABASE_URL" "$$(test -n '$(SUPABASE_URL)' && echo '$(SUPABASE_URL)' || echo '(empty)')"; \
+	printf '  %-20s %s\n' "SUPABASE_ANON_KEY" "$$(mask '$(SUPABASE_ANON_KEY)')"; \
+	printf '  %-20s %s\n' "PROD_SERVER_URL" "$(PROD_SERVER_URL)"; \
+	echo ""
+
+# ============================================================
+# PRODUCTION · APP BUILDS
+# ============================================================
+
+app-prod: check-creds
+	$(PROD_NOTE)
+	cd $(FRONTEND) && NEXT_OUTPUT=export \
+		NEXT_PUBLIC_SUPABASE_URL=$(SUPABASE_URL) NEXT_PUBLIC_SUPABASE_ANON_KEY=$(SUPABASE_ANON_KEY) \
+		NEXT_PUBLIC_SERVER_URL=$(PROD_SERVER_URL) npx next build
+	$(NPX) cap sync
+
+ios-prod: app-prod
+	$(NPX) cap open ios
+
+IOS_ARCHIVE := $(FRONTEND)/build/Zaggle.xcarchive
+ios-archive: app-prod
+	cd $(FRONTEND)/ios/App && xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+		-destination 'generic/platform=iOS' -archivePath ../../build/Zaggle.xcarchive \
+		-allowProvisioningUpdates archive
+	@echo "Archive: $(IOS_ARCHIVE)  →  run 'make verify-ios', then upload from Xcode Organizer"
+
+# Preflight before uploading to App Store Connect (from va-vino): no simulator
+# (x86_64) slices in embedded frameworks, and the export compliance key set.
+# Zaggle uses only the OS's HTTPS, so ITSAppUsesNonExemptEncryption=false is
+# the truthful declaration. If you ever add your own encryption, change it.
+verify-ios:
+	@app_path="$(IOS_ARCHIVE)/Products/Applications/App.app"; \
+	if [ ! -d "$$app_path" ]; then echo "No archive at $$app_path. Run 'make ios-archive' first."; exit 1; fi; \
+	fail=0; \
+	echo "Checking binaries for non-arm64 slices..."; \
+	for bin in "$$app_path/App" "$$app_path"/Frameworks/*.framework/*; do \
+		[ -f "$$bin" ] || continue; file "$$bin" | grep -q "Mach-O" || continue; \
+		archs=$$(lipo -archs "$$bin" 2>/dev/null); \
+		case "$$archs" in *x86_64*|*i386*) echo "  REJECT  $$(basename $$bin) -> $$archs"; fail=1;; \
+		*) echo "  ok      $$(basename $$bin) -> $$archs";; esac; \
+	done; \
+	plist="$$app_path/Info.plist"; \
+	enc=$$(/usr/libexec/PlistBuddy -c "Print :ITSAppUsesNonExemptEncryption" "$$plist" 2>/dev/null); \
+	bid=$$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$$plist" 2>/dev/null); \
+	echo ""; echo "Bundle id: $$bid"; \
+	if [ "$$enc" = "false" ]; then echo "  ok      export compliance: exempt (standard HTTPS only)"; \
+	else echo "  REJECT  ITSAppUsesNonExemptEncryption missing or not false"; fail=1; fi; \
+	grep -q "capacitor://localhost\|NEXT_PUBLIC" "$$app_path/public/index.html" 2>/dev/null || true; \
+	if grep -rqs "127.0.0.1:55321\|10.0.2.2" "$$app_path/public"; then \
+		echo "  REJECT  bundle contains a local Supabase URL - rebuild with 'make ios-archive'"; fail=1; \
+	else echo "  ok      no local URLs in the bundled web app"; fi; \
+	echo ""; \
+	if [ "$$fail" = "1" ]; then echo "FAILED - do not upload."; exit 1; fi; \
+	echo "Preflight passed."
+
+# Signed Play Store bundle. The upload keystore lives outside the repo:
+#   keytool -genkey -v -keystore ~/.zaggle/upload-keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+ANDROID_KEYSTORE ?= $(HOME)/.zaggle/upload-keystore.jks
+android-prod: app-prod
+	@[ -f "$(ANDROID_KEYSTORE)" ] || { echo "No upload keystore at $(ANDROID_KEYSTORE). See the comment above android-prod."; exit 1; }
+	cd $(FRONTEND)/android && \
+		ZAGGLE_KEYSTORE_FILE="$(ANDROID_KEYSTORE)" ZAGGLE_KEY_ALIAS=upload \
+		ZAGGLE_KEYSTORE_PASSWORD="$$(pass show $(PASS_PREFIX)/android-keystore-password | head -1)" \
+		ZAGGLE_KEY_PASSWORD="$$(pass show $(PASS_PREFIX)/android-key-password | head -1)" \
+		./gradlew bundleRelease
+	@echo "Bundle: $(FRONTEND)/android/app/build/outputs/bundle/release/app-release.aab"
+
+# ============================================================
+# PRODUCTION · SUPABASE
+# ============================================================
+
+REF ?=
+link:
+	@[ -n "$(REF)" ] || { echo "Usage: make link REF=<project-ref>  (from the Supabase dashboard URL)"; exit 1; }
+	supabase link --project-ref $(REF)
+
+# The CLI's session login can fail with "permission denied to alter role";
+# passing the database password directly sidesteps that (from va-vino).
+db-push-prod:
+	@db_pass="$$(pass show $(PASS_PREFIX)/supabase-db-password 2>/dev/null | head -1)"; \
+	[ -n "$$db_pass" ] || { echo "Missing $(PASS_PREFIX)/supabase-db-password in pass."; exit 1; }; \
+	echo "Pushing migrations to production..."; \
+	SUPABASE_DB_PASSWORD="$$db_pass" supabase db push
+
+# Both functions check the caller's token themselves, so the gateway check is off.
+functions-deploy:
+	supabase functions deploy delete-account --no-verify-jwt
+	supabase functions deploy daily-challenge --no-verify-jwt
+	supabase functions deploy ai-keys --no-verify-jwt
+	@echo "Done. Check secrets with: supabase secrets list"
+
+secrets-prod:
+	@key="$$(pass show $(PASS_PREFIX)/anthropic-api-key 2>/dev/null | head -1)"; \
+	[ -n "$$key" ] || { echo "Missing $(PASS_PREFIX)/anthropic-api-key in pass."; exit 1; }; \
+	supabase secrets set ANTHROPIC_API_KEY="$$key" >/dev/null && echo "ANTHROPIC_API_KEY set on the linked project."
+
+admin-grant-prod:
+	@[ -n "$(PHONE)" ] || { echo "Usage: make admin-grant-prod PHONE=+1... (sign in with that number in the app first)"; exit 1; }
+	@db_pass="$$(pass show $(PASS_PREFIX)/supabase-db-password 2>/dev/null | head -1)"; \
+	[ -n "$$db_pass" ] || { echo "Missing $(PASS_PREFIX)/supabase-db-password in pass."; exit 1; }; \
+	digits=$$(echo "$(PHONE)" | tr -cd '0-9'); \
+	SUPABASE_DB_PASSWORD="$$db_pass" supabase db query --linked \
+	  "insert into public.admins (user_id) select id from auth.users where phone = '$$digits' on conflict do nothing;" \
+	  && echo "Admin granted to $(PHONE) (if that number has signed in)."
+
+# Production 4am drop: shared secret in pass, set on the function and in Vault.
+#   pass generate -n zaggle/prod/cron-secret 32    (one time)
+cron-setup-prod:
+	@secret="$$(pass show $(PASS_PREFIX)/cron-secret 2>/dev/null | head -1)"; 	url="$$(pass show $(PASS_PREFIX)/supabase-url 2>/dev/null | head -1)"; 	db_pass="$$(pass show $(PASS_PREFIX)/supabase-db-password 2>/dev/null | head -1)"; 	[ -n "$$secret" ] || { echo "Missing $(PASS_PREFIX)/cron-secret. Create it: pass generate -n $(PASS_PREFIX)/cron-secret 32"; exit 1; }; 	[ -n "$$url" ] && [ -n "$$db_pass" ] || { echo "Missing supabase-url or supabase-db-password in pass."; exit 1; }; 	supabase secrets set CRON_SECRET="$$secret" >/dev/null && 	SUPABASE_DB_PASSWORD="$$db_pass" supabase db query --linked 	  "DELETE FROM vault.secrets WHERE name IN ('zaggle_functions_url','zaggle_cron_secret'); 	   SELECT vault.create_secret('$$url/functions/v1', 'zaggle_functions_url'); 	   SELECT vault.create_secret('$$secret', 'zaggle_cron_secret');" >/dev/null && 	echo "Production 4am drop wired → $$url/functions/v1/daily-challenge"
+
+# ============================================================
+# UTILITIES
+# ============================================================
+
+# Edit frontend/assets/icon.svg or splash.svg, then run this.
+icons:
+	@command -v rsvg-convert >/dev/null 2>&1 || { echo "Install librsvg: brew install librsvg"; exit 1; }
+	rsvg-convert -w 1024 -h 1024 $(FRONTEND)/assets/icon.svg -o $(FRONTEND)/assets/icon-only.png
+	rsvg-convert -w 2732 -h 2732 $(FRONTEND)/assets/splash.svg -o $(FRONTEND)/assets/splash.png
+	cp $(FRONTEND)/assets/splash.png $(FRONTEND)/assets/splash-dark.png
+	$(NPX) capacitor-assets generate --iconBackgroundColor '#0B0B12' --iconBackgroundColorDark '#0B0B12' \
+		--splashBackgroundColor '#0B0B12' --splashBackgroundColorDark '#0B0B12'
+
+clean:
 	$(COMPOSE) down --rmi local --volumes
+	rm -rf $(FRONTEND)/.next $(FRONTEND)/out $(FRONTEND)/build

@@ -31,28 +31,21 @@ const GameStartButton: React.FC<GameStartButtonProps> = ({ roomCode }) => {
   };
 
   return (
-    <div className="text-center mb-6">
-      <button
-        onClick={handleClick}
-        disabled={isLoading}
-        className="w-full max-w-xs mx-auto flex items-center justify-center gap-2 px-8 py-4 bg-emerald-600 text-white text-lg font-semibold rounded-xl shadow-lg active:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-      >
+    <div className="text-center">
+      <button onClick={handleClick} disabled={isLoading} className="btn-zap w-full text-lg">
         {isLoading ? (
           <>
-            <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            Starting...
+            <div className="w-5 h-5 border-2 border-ink/30 border-t-ink rounded-full animate-spin" />
+            Starting…
           </>
         ) : (
           <>
-            <FiPlay size={22} />
-            Start Game
+            <FiPlay size={20} className="fill-current" />
+            Start game
           </>
         )}
       </button>
-
-      {error && (
-        <p className="mt-3 text-red-400 text-sm">{error}</p>
-      )}
+      {error && <p className="mt-3 text-rose-400 text-sm">{error}</p>}
     </div>
   );
 };

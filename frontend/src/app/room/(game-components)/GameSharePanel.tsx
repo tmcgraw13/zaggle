@@ -44,7 +44,7 @@ const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode }) => {
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      setRoomLink(`${window.location.origin}/room/${gameCode}`);
+      setRoomLink(`${process.env.NEXT_PUBLIC_SHARE_ORIGIN || window.location.origin}/room?code=${gameCode}`);
       // Check if Web Share API is available (requires HTTPS on mobile)
       setCanShare(!!navigator.share && window.isSecureContext);
     }
@@ -75,56 +75,42 @@ const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode }) => {
   };
 
   return (
-    <div className="bg-slate-800/50 rounded-xl p-4 max-w-sm mx-auto">
-      {/* Room Code */}
-      <div className="text-center mb-4">
-        <label className="text-slate-400 text-xs font-medium block mb-2">
-          Room Code
-        </label>
-        <span className="text-3xl font-bold text-white tracking-widest">
-          {gameCode}
-        </span>
-      </div>
+    <div className="text-center">
+      <span className="label">Room code</span>
+      <button
+        onClick={handleCopyLink}
+        className="inline-flex gap-2 active:scale-95 transition"
+        aria-label={`Room code ${gameCode}. Tap to copy invite link`}
+      >
+        {gameCode.split("").map((ch, i) => (
+          <span
+            key={i}
+            className="ztile w-14 h-14 text-3xl animate-tile-drop"
+            style={{ animationDelay: `${i * 60}ms` }}
+          >
+            {ch}
+          </span>
+        ))}
+      </button>
 
-      {/* Copy Link and Share buttons */}
-      <div className="flex gap-2">
+      <div className="flex gap-2 mt-6 max-w-xs mx-auto">
         <button
           onClick={handleCopyLink}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-lg font-medium transition-all ${
-            copyLinkSuccess
-              ? "bg-emerald-600 text-white"
-              : "bg-slate-700 text-white active:bg-slate-600"
-          }`}
+          className={`flex-1 ${copyLinkSuccess ? "btn-zap" : "btn-ghost"} py-3 text-sm`}
         >
-          {copyLinkSuccess ? (
-            <>
-              <FiCheck size={18} />
-              Copied!
-            </>
-          ) : (
-            <>
-              <FiCopy size={18} />
-              Copy Link
-            </>
-          )}
+          {copyLinkSuccess ? <FiCheck size={16} /> : <FiCopy size={16} />}
+          {copyLinkSuccess ? "Copied" : "Copy link"}
         </button>
-
         {canShare && (
-          <button
-            onClick={handleShare}
-            className="flex-1 flex items-center justify-center gap-2 py-3 rounded-lg font-medium transition-all bg-indigo-600 text-white active:bg-indigo-500"
-          >
-            <FiShare2 size={18} />
-            Share
+          <button onClick={handleShare} className="flex-1 btn-ghost py-3 text-sm">
+            <FiShare2 size={16} />
+            Invite
           </button>
         )}
       </div>
 
-      {/* Show link for easy manual copying on non-secure contexts */}
-      {!canShare && (
-        <p className="text-slate-500 text-xs text-center mt-3 break-all select-all">
-          {roomLink}
-        </p>
+      {!canShare && roomLink && (
+        <p className="text-white/30 text-xs mt-3 break-all select-all">{roomLink}</p>
       )}
     </div>
   );

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2732" height="2732" viewBox="0 0 2732 2732">
+  <rect width="2732" height="2732" fill="#0B0B12"/>
+  <g transform="translate(1366 1366) rotate(-6) translate(-200 -200)">
+    <rect x="0" y="28" width="400" height="400" rx="88" fill="#C9C9DA"/>
+    <rect x="0" y="0" width="400" height="400" rx="88" fill="#FFFFFF"/>
+    <text x="200" y="300" text-anchor="middle" font-family="Helvetica Neue, Arial, sans-serif" font-weight="900" font-size="300" fill="#0B0B12">Z</text>
+  </g>
+</svg>

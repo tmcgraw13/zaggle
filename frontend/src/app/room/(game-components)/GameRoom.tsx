@@ -179,20 +179,39 @@ function GameRoom({ userName, gameCode, userIcon, onEditProfile }: GameRoomProps
   const isPlaying = gameData?.start_time && !gameEnded;
 
   return (
-    <div className="h-full bg-slate-900 overflow-hidden">
+    <div className="h-full overflow-hidden">
       {/* Lobby state */}
       {isInLobby && (
-        <div className="h-full overflow-auto p-4">
-          {Array.isArray(players) && players.length > 0 && (
-            <PlayersInLobby
-              players={players}
-              isLeader={player.isLeader}
-              currentPlayer={userName}
-              onEditProfile={onEditProfile}
-            />
-          )}
-          {player.isLeader && <GameStartButton roomCode={gameCode} />}
-          <GameSharePanel gameCode={gameCode} />
+        <div className="h-full flex flex-col">
+          <div className="flex-1 overflow-y-auto no-scrollbar px-5 pt-4 pb-6">
+            <div className="max-w-sm mx-auto space-y-8">
+              <GameSharePanel gameCode={gameCode} />
+              {Array.isArray(players) && players.length > 0 && (
+                <PlayersInLobby
+                  players={players}
+                  isLeader={player.isLeader}
+                  currentPlayer={userName}
+                  onEditProfile={onEditProfile}
+                />
+              )}
+              <ul className="glass !rounded-2xl p-4 space-y-2 text-sm text-white/60">
+                <li><span className="text-white font-semibold">Drag or tap tiles</span> to spell words (3+ letters).</li>
+                <li><span className="text-white font-semibold">Chain words within 8s</span> for up to 3x points.</li>
+                <li><span className="text-white font-semibold">Use all 7 tiles</span> for a Zaggle bonus.</li>
+              </ul>
+            </div>
+          </div>
+          <div className="px-5 pt-3 pb-5" style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}>
+            <div className="max-w-sm mx-auto">
+              {player.isLeader ? (
+                <GameStartButton roomCode={gameCode} />
+              ) : (
+                <p className="text-center text-white/50 font-semibold py-4 animate-pulse">
+                  Waiting for the host to start…
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -201,7 +220,7 @@ function GameRoom({ userName, gameCode, userIcon, onEditProfile }: GameRoomProps
         <div className="h-full overflow-hidden relative">
           {/* In-game leaderboard (multiplayer only) - floating on left side, centered */}
           {players.length > 1 && (
-            <div className="absolute left-2 top-1/2 -translate-y-1/2 z-40 w-36">
+            <div className="absolute left-2 top-1/2 -translate-y-1/2 z-40 w-32">
               <Leaderboard
                 players={players}
                 currentPlayer={userName}

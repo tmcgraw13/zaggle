@@ -84,9 +84,9 @@ export class SlotManager {
       const g = new PIXI.Graphics();
 
       // Slot appearance - dashed border look
-      g.roundRect(0, 0, this.slotSize, this.slotSize, 12)
-        .fill({ color: 0x334155, alpha: 0.5 }) // slate-700 semi-transparent
-        .stroke({ color: 0x64748b, width: 2 }); // slate-500
+      g.roundRect(0, 0, this.slotSize, this.slotSize, Math.round(this.slotSize * 0.22))
+        .fill({ color: 0xffffff, alpha: 0.04 })
+        .stroke({ color: 0xffffff, width: 2, alpha: 0.12 });
 
       g.x = Math.round(startX + i * (this.slotSize + this.slotGap));
       g.y = Math.round(this.getSlotsY());
@@ -182,20 +182,21 @@ export class SlotManager {
     state: "neutral" | "valid" | "invalid" | "short"
   ): void {
     const colors = {
-      neutral: { fill: 0x334155, stroke: 0x64748b, alpha: 0.5 },
-      valid: { fill: 0x065f46, stroke: 0x10b981, alpha: 0.6 }, // green
-      invalid: { fill: 0x7f1d1d, stroke: 0xef4444, alpha: 0.5 }, // red
-      short: { fill: 0x334155, stroke: 0x94a3b8, alpha: 0.5 }, // gray
+      neutral: { fill: 0xffffff, alpha: 0.04, stroke: 0xffffff, strokeAlpha: 0.12 },
+      valid: { fill: 0xc6f432, alpha: 0.14, stroke: 0xc6f432, strokeAlpha: 1 }, // zap
+      invalid: { fill: 0xfb7185, alpha: 0.1, stroke: 0xfb7185, strokeAlpha: 0.8 }, // rose
+      short: { fill: 0xffffff, alpha: 0.04, stroke: 0xffffff, strokeAlpha: 0.25 },
     };
 
-    const { fill, stroke, alpha } = colors[state];
+    const { fill, alpha, stroke, strokeAlpha } = colors[state];
+    const r = Math.round(this.slotSize * 0.22);
 
     for (const slot of this.slots) {
       slot.graphics.clear();
       slot.graphics
-        .roundRect(0, 0, this.slotSize, this.slotSize, 12)
+        .roundRect(0, 0, this.slotSize, this.slotSize, r)
         .fill({ color: fill, alpha })
-        .stroke({ color: stroke, width: state === "valid" ? 3 : 2 });
+        .stroke({ color: stroke, width: state === "valid" ? 3 : 2, alpha: strokeAlpha });
     }
   }
 

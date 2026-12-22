@@ -13,6 +13,12 @@ import * as PIXI from "pixi.js";
 import { Slot, SlotManager } from "./SlotManager";
 import { getLetterValue } from "@/utils/scoring";
 
+/** The page's display font (next/font hashes the family name, so read it from the DOM). */
+function tileFont(): string {
+  if (typeof document === "undefined") return "system-ui, sans-serif";
+  return getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
+}
+
 export interface Tile {
   container: PIXI.Container;
   graphics: PIXI.Graphics;
@@ -71,17 +77,25 @@ export class TileManager {
 
     // Tile background
     const graphics = new PIXI.Graphics();
+    const r = Math.round(this.slotSize * 0.22);
+    const lip = Math.max(3, Math.round(this.slotSize * 0.08));
     graphics
-      .roundRect(0, 0, this.slotSize, this.slotSize, 12)
-      .fill({ color: 0xfef3c7 }) // amber-100
-      .stroke({ color: 0xf59e0b, width: 3 }); // amber-500
+      // soft drop shadow
+      .roundRect(0, lip + 2, this.slotSize, this.slotSize, r)
+      .fill({ color: 0x000000, alpha: 0.35 })
+      // 3D lip
+      .roundRect(0, lip, this.slotSize, this.slotSize, r)
+      .fill({ color: 0xc9c9da })
+      // face
+      .roundRect(0, 0, this.slotSize, this.slotSize, r)
+      .fill({ color: 0xffffff });
 
     // Main letter text style
     const textStyle = new PIXI.TextStyle({
-      fontFamily: "Inter, system-ui, sans-serif",
-      fontSize: Math.round(this.slotSize * 0.5),
-      fontWeight: "bold",
-      fill: 0x1f2937, // gray-800
+      fontFamily: tileFont(),
+      fontSize: Math.round(this.slotSize * 0.52),
+      fontWeight: "900",
+      fill: 0x0b0b12, // ink
     });
 
     // Letter text
@@ -92,10 +106,10 @@ export class TileManager {
 
     // Point value
     const pointsStyle = new PIXI.TextStyle({
-      fontFamily: "Inter, system-ui, sans-serif",
-      fontSize: Math.round(this.slotSize * 0.22),
-      fontWeight: "600",
-      fill: 0x78716c, // stone-500
+      fontFamily: tileFont(),
+      fontSize: Math.round(this.slotSize * 0.2),
+      fontWeight: "700",
+      fill: 0x9a9ab0,
     });
 
     const pointValue = getLetterValue(letter);

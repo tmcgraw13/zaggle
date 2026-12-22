@@ -114,15 +114,15 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
   if (collapsed) {
     const topPlayer = rankedPlayers[0];
     return (
-      <div className="bg-slate-800/90 backdrop-blur-sm rounded-lg shadow-lg overflow-hidden">
+      <div className="glass !rounded-2xl overflow-hidden">
         <button
           onClick={handleToggle}
-          className="w-full flex items-center justify-between px-3 py-2 hover:bg-slate-700/50 transition-colors"
+          className="w-full flex items-center justify-between px-3 py-2 hover:bg-white/5 transition-colors"
         >
           <div className="flex items-center gap-2">
-            <span className="text-slate-400 text-xs font-medium">Scores</span>
+            <span className="text-white/50 text-xs font-bold">Scores</span>
           </div>
-          <FiChevronDown className="text-slate-400" size={16} />
+          <FiChevronDown className="text-white/50" size={16} />
         </button>
       </div>
     );
@@ -130,10 +130,10 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
 
   // Expanded sidebar view - compact layout
   return (
-    <div className="bg-slate-800/90 backdrop-blur-sm rounded-lg shadow-lg overflow-hidden">
+    <div className="glass !rounded-2xl overflow-hidden bg-ink-800/70">
       {/* Header */}
-      <div className="px-2 py-1.5 border-b border-slate-700/50">
-        <span className="text-slate-400 text-xs font-medium">Leaderboard</span>
+      <div className="px-2.5 pt-2 pb-1">
+        <span className="text-[10px] font-black uppercase tracking-[0.18em] text-white/40">Live</span>
       </div>
 
       {/* Player list */}
@@ -143,7 +143,7 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
             key={player.username}
             className={`flex items-center justify-between px-2 py-1 transition-all duration-300 ${
               player.username === currentPlayer
-                ? "bg-primary-600/20"
+                ? "bg-zap/10"
                 : ""
             } ${player.scoreChanged ? "highlight-score" : ""}`}
           >
@@ -152,12 +152,8 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
               <span
                 className={`text-xs font-bold w-4 text-center flex-shrink-0 ${
                   player.rank === 1
-                    ? "text-yellow-400"
-                    : player.rank === 2
-                      ? "text-slate-300"
-                      : player.rank === 3
-                        ? "text-amber-600"
-                        : "text-slate-500"
+                    ? "text-zap"
+                    : "text-white/40"
                 }`}
               >
                 {player.isTied ? `T${player.rank}` : player.rank}
@@ -172,8 +168,8 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
               <span
                 className={`text-xs truncate ${
                   player.username === currentPlayer
-                    ? "text-primary-300 font-medium"
-                    : "text-white"
+                    ? "text-zap font-bold"
+                    : "text-white/80 font-semibold"
                 }`}
               >
                 {player.username}
@@ -182,10 +178,10 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
 
             {/* Score */}
             <span
-              className={`text-xs font-bold ml-1 ${
+              className={`text-xs font-black tabular-nums ml-1 ${
                 player.scoreChanged
-                  ? "text-success-400 animate-score-pop"
-                  : "text-emerald-400"
+                  ? "text-zap animate-score-pop"
+                  : "text-white"
               }`}
             >
               {player.score || 0}
@@ -196,20 +192,20 @@ const Leaderboard: React.FC<LeaderboardProps> = ({
 
       {/* Show current player if not in top N */}
       {!currentPlayerInTop && currentPlayerData && (
-        <div className="px-2 py-1 border-t border-slate-700/50 bg-primary-600/10">
+        <div className="px-2 py-1 border-t border-white/10 bg-zap/10">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-bold w-4 text-center text-slate-500 flex-shrink-0">
+              <span className="text-xs font-bold w-4 text-center text-white/40 flex-shrink-0">
                 {currentPlayerData.isTied ? `T${currentPlayerData.rank}` : currentPlayerData.rank}
               </span>
               <div className="w-5 h-5 flex-shrink-0">
                 <PlayerIcon icon={currentPlayerData.icon} />
               </div>
-              <span className="text-xs text-primary-300 font-medium truncate">
+              <span className="text-xs text-zap font-bold truncate">
                 {currentPlayerData.username}
               </span>
             </div>
-            <span className="text-xs font-bold text-emerald-400">
+            <span className="text-xs font-black tabular-nums text-white">
               {currentPlayerData.score || 0}
             </span>
           </div>

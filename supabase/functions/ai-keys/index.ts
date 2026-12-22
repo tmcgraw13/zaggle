@@ -1,0 +1,61 @@
+// Admin-only: check that a stored Anthropic key works.
+//
+// POST { action: "test", key_id: "<uuid>" }
+//
+// Uses the Models API (no tokens are billed) and records the result on the
+// key row so the admin panel can show a green/red status.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import Anthropic from "npm:@anthropic-ai/sdk@1.24.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader) return json({ error: "Not signed in" }, 401);
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: authHeader } },
+  });
+  const { data: { user } } = await asUser.auth.getUser();
+  if (!user) return json({ error: "Not signed in" }, 401);
+
+  const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { data: adminRow } = await admin.from("admins").select("user_id").eq("user_id", user.id).maybeSingle();
+  if (!adminRow) return json({ error: "Admins only" }, 403);
+
+  const body = await req.json().catch(() => ({}));
+  if (body.action !== "test" || typeof body.key_id !== "string") return json({ error: "Expected { action: 'test', key_id }" }, 400);
+
+  const { data: apiKey, error } = await admin.rpc("get_ai_key", { p_key_id: body.key_id });
+  if (error || !apiKey) return json({ error: "Key not found" }, 404);
+
+  let ok = false;
+  let note: string;
+  try {
+    const client = new Anthropic({ apiKey: apiKey as string, maxRetries: 0 });
+    const model = await client.models.retrieve("claude-opus-5-5");
+    ok = true;
+    note = `Works · ${model.display_name} available`;
+  } catch (err) {
+    if (err instanceof Anthropic.AuthenticationError) note = "Rejected: invalid or revoked key";
+    else if (err instanceof Anthropic.PermissionDeniedError) note = "Key lacks permission for this model";
+    else if (err instanceof Anthropic.RateLimitError) note = "Rate limited; try again shortly";
+    else if (err instanceof Anthropic.APIError) note = `Anthropic API error ${err.status}`;
+    else note = "Couldn't reach the Anthropic API";
+  }
+
+  await admin
+    .from("ai_keys")
+    .update({ last_checked_at: new Date().toISOString(), last_check_ok: ok, last_check_note: note })
+    .eq("id", body.key_id);
+  return json({ ok, note });
+});

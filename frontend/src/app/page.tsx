@@ -1,47 +1,84 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import CreateGame from "./CreateGame";
 import JoinGame from "./JoinGame";
-import ZaggleLogoAnimation from "@/components/ZaggleLogoAnimation";
-import { FiPlus, FiUsers } from "react-icons/fi";
+import Logo from "@/components/Logo";
+import AccountButton from "@/components/AccountButton";
+import SignIn from "@/components/auth/SignIn";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { loadStats, PersonalStats } from "@/utils/personalStats";
 
 export default function GameDashboard() {
-  const [showJoin, setShowJoin] = useState(false);
+  const { status, profile } = useAuth();
+  const [stats, setStats] = useState<PersonalStats | null>(null);
+
+  useEffect(() => {
+    const s = loadStats();
+    if (s.gamesPlayed > 0) setStats(s);
+  }, []);
 
   return (
-    <div className="min-h-full flex flex-col items-center justify-center px-4 py-8 bg-slate-900">
-      {/* Logo */}
-      <div className="mb-8">
-        <ZaggleLogoAnimation />
-      </div>
+    <div className="h-full overflow-y-auto no-scrollbar relative">
+      {status === "ready" && (
+        <div className="absolute top-3 right-4 z-10">
+          <AccountButton />
+        </div>
+      )}
 
-      {/* Tagline */}
-      <p className="text-slate-400 text-center mb-8 max-w-xs">
-        The fast-paced word game. Create words, score points, beat your friends!
-      </p>
+      <div className="min-h-full flex flex-col items-center justify-center px-5 py-10">
+        <Logo size="lg" animate />
 
-      {/* Action Buttons */}
-      <div className="w-full max-w-xs space-y-3">
-        <CreateGame />
+        {status === "ready" ? (
+          <>
+            <p className="mt-8 text-center text-white/60 text-lg leading-snug max-w-[18rem] animate-fade-up" style={{ animationDelay: "450ms" }}>
+              Hey <span className="text-white font-bold">{profile?.display_name}</span>.
+              <br />
+              <span className="text-white font-semibold">Ready to spell fast?</span>
+            </p>
 
-        {showJoin ? (
-          <JoinGame />
+            <div className="w-full max-w-xs mt-10 space-y-3 animate-fade-up" style={{ animationDelay: "550ms" }}>
+              <CreateGame />
+              <JoinGame />
+            </div>
+
+            {stats && (
+              <div className="mt-10 flex items-center gap-6 text-center animate-fade-up" style={{ animationDelay: "650ms" }}>
+                <Stat value={stats.bestScore} label="best" />
+                <div className="w-px h-8 bg-white/10" />
+                <Stat value={`${stats.bestCombo}x`} label="combo" />
+                <div className="w-px h-8 bg-white/10" />
+                <Stat value={`🔥${stats.streakDays}`} label="streak" />
+              </div>
+            )}
+          </>
+        ) : status === "loading" ? (
+          <div className="mt-12 w-8 h-8 rounded-full border-4 border-white/10 border-t-zap animate-spin" />
+        ) : status === "unconfigured" ? (
+          <p className="mt-10 max-w-xs text-center text-amber-300 text-sm">
+            Sign-in isn&apos;t configured. Run <code className="font-mono">make env-local</code> and restart the dev server.
+          </p>
         ) : (
-          <button
-            onClick={() => setShowJoin(true)}
-            className="w-full flex items-center justify-center gap-2 px-6 py-4 bg-slate-700 text-white rounded-xl font-semibold active:bg-slate-600 transition-all"
-          >
-            <FiUsers size={20} />
-            Join Game
-          </button>
+          <>
+            <p className="mt-8 text-center text-white/60 text-lg leading-snug max-w-[18rem] animate-fade-up" style={{ animationDelay: "450ms" }}>
+              Spell fast. Chain combos.
+              <br />
+              <span className="text-white font-semibold">Beat your friends in 60 seconds.</span>
+            </p>
+            <div className="w-full max-w-xs mt-10 animate-fade-up" style={{ animationDelay: "550ms" }}>
+              <SignIn />
+            </div>
+          </>
         )}
       </div>
-
-      {/* Footer */}
-      <p className="mt-12 text-slate-600 text-xs">
-        1 minute rounds. Unlimited fun.
-      </p>
     </div>
   );
 }
 
+function Stat({ value, label }: { value: React.ReactNode; label: string }) {
+  return (
+    <div>
+      <p className="text-xl font-black tabular-nums">{value}</p>
+      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/40">{label}</p>
+    </div>
+  );
+}

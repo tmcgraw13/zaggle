@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { AiOutlineInfoCircle } from "react-icons/ai";
-import PlayerWordHistory from "./PlayerWordHistory";
+import { FiShuffle, FiVolume2, FiVolumeX, FiList, FiX } from "react-icons/fi";
+import Sheet from "@/components/Sheet";
 import { playWord, getWordCount, shuffleHand } from "@/services/apiService";
 import { Player } from "@/models/player";
 import CountdownTimer from "@/components/CountdownTimer";
@@ -10,6 +10,7 @@ import PixiTileRack, { PixiTileRackRef } from "./PixiTileRack";
 import { calculatePoints, formatPoints } from "@/utils/scoring";
 import socket from "@/utils/socket";
 import { sfx, isMuted, setMuted } from "@/services/soundService";
+import { buzz } from "@/lib/haptics";
 
 const COMBO_LABELS = ["", "", "NICE", "GREAT", "AWESOME", "ON FIRE", "UNSTOPPABLE"];
 function comboLabel(combo: number) {
@@ -208,9 +209,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
           } else {
             triggerFlash("good");
           }
-          if (typeof navigator !== "undefined" && navigator.vibrate) {
-            navigator.vibrate(big ? [30, 40, 60] : 20);
-          }
+          buzz(big ? "big" : "tap");
 
           console.log("New player data from server:", result.player);
           console.log("New hand:", result.player.hand);
@@ -226,6 +225,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
           setMessage(combo >= 2 ? `${result.message} — combo lost!` : result.message);
           if (combo >= 2) sfx.comboLost();
           else sfx.invalid();
+          buzz("error");
           setCombo(0);
           setComboFraction(0);
           triggerFlash("bad");
@@ -335,143 +335,107 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
 
   if (!dictionaryLoaded) {
     return (
-      <div className="h-full flex items-center justify-center bg-slate-900 overflow-hidden">
+      <div className="h-full flex items-center justify-center overflow-hidden">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-500 mx-auto mb-4"></div>
-          <p className="text-slate-400">Loading dictionary...</p>
+          <div className="w-10 h-10 rounded-full border-4 border-white/10 border-t-zap animate-spin mx-auto mb-4" />
+          <p className="text-white/50 font-semibold">Shuffling the tiles…</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="h-full flex flex-col bg-slate-900 relative">
-      {/* Top bar: Timer + Message + Score - optimized for mobile */}
-      <div className="flex items-center justify-between px-3 py-3 bg-slate-800/50 gap-2">
-        {/* Timer */}
-        <div className="w-12 h-12 flex-shrink-0">
-          <CountdownTimer startTime={startTime} onTimeUp={handleTimeUp} onTick={handleTick} />
-        </div>
+    <div className="h-full flex flex-col relative">
+      {/* HUD */}
+      <div className="px-4 pt-2">
+        <div className="glass !rounded-[1.75rem] flex items-center gap-3 pl-2 pr-4 py-2">
+          {/* Timer */}
+          <div className="w-14 h-14 flex-shrink-0">
+            <CountdownTimer startTime={startTime} onTimeUp={handleTimeUp} onTick={handleTick} />
+          </div>
 
-        {/* Center: Message + Word count + Bonus */}
-        <div className="flex-1 flex flex-col items-center justify-center min-w-0">
-          {message ? (
-            <p
-              className={`text-sm sm:text-lg font-bold truncate max-w-full ${
-                message.startsWith("+")
-                  ? "text-emerald-400"
-                  : message.startsWith("-")
-                  ? "text-red-400"
-                  : "text-amber-400"
-              }`}
-            >
-              {message}
-            </p>
-          ) : error ? (
-            <p className="text-xs text-red-400 truncate">{error}</p>
-          ) : null}
-
-          {/* Word count + bonus inline */}
-          {wordCount !== null && (
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <span
-                className={`text-xs font-medium ${
-                  wordCount === 0
-                    ? "text-red-400 animate-pulse"
-                    : wordCount <= 5
-                    ? "text-amber-400"
-                    : "text-emerald-400"
+          {/* Center: message + word count */}
+          <div className="flex-1 min-w-0 flex flex-col justify-center">
+            {message ? (
+              <p
+                key={message}
+                className={`text-sm font-black truncate animate-pop-in ${
+                  message.startsWith("+")
+                    ? "text-zap"
+                    : message.startsWith("-")
+                    ? "text-rose-400"
+                    : "text-amber-300"
                 }`}
               >
-                {wordCount === 0
-                  ? "Shuffling..."
-                  : wordCount === 1
-                  ? "1 word"
-                  : `${wordCount}+ words`}
-              </span>
-              {wordCount > 0 && wordCount <= 15 && (
-                <span className="text-[10px] font-bold text-yellow-400 bg-yellow-400/20 px-1.5 py-0.5 rounded-full">
-                  +{getDifficultyBonus(wordCount)}
+                {message}
+              </p>
+            ) : error ? (
+              <p className="text-xs text-rose-400 truncate">{error}</p>
+            ) : (
+              <p className="text-sm font-bold text-white/40">Go!</p>
+            )}
+
+            {wordCount !== null && (
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span
+                  className={`text-[11px] font-semibold ${
+                    wordCount === 0 ? "text-rose-400 animate-pulse" : "text-white/40"
+                  }`}
+                >
+                  {wordCount === 0 ? "Shuffling…" : wordCount === 1 ? "1 word possible" : `${wordCount}+ words possible`}
                 </span>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Score + Shuffle */}
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {/* Shuffle button - compact */}
-          {wordCount !== null && wordCount > 0 && !isTimeUp && (
-            <button
-              onClick={handleShuffle}
-              disabled={isShuffling}
-              className={`w-9 h-9 flex items-center justify-center rounded-full
-                         disabled:opacity-50 text-white transition-colors text-lg
-                         ${wordCount <= 15
-                           ? "bg-emerald-600 active:bg-emerald-500"
-                           : "bg-slate-600 active:bg-slate-500"}`}
-              title={wordCount <= 15 ? "Free shuffle!" : `Shuffle costs ${SHUFFLE_PENALTY} points`}
-              aria-label={wordCount <= 15 ? "Free shuffle" : `Shuffle (-${SHUFFLE_PENALTY}pts)`}
-            >
-              {isShuffling ? "..." : "\u{1F500}"}
-            </button>
-          )}
-
-          {/* Mute */}
-          <button
-            onClick={toggleMute}
-            className="w-7 h-7 flex items-center justify-center rounded-full bg-slate-700/70 text-sm"
-            aria-label={muted ? "Unmute sounds" : "Mute sounds"}
-            title={muted ? "Unmute" : "Mute"}
-          >
-            {muted ? "\u{1F507}" : "\u{1F50A}"}
-          </button>
+                {wordCount > 0 && wordCount <= 15 && (
+                  <span className="chip bg-amber-300/15 text-amber-300">+{getDifficultyBonus(wordCount)} tough</span>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* Score */}
-          <div className="text-right min-w-[50px]">
+          <div className="text-right flex-shrink-0">
             <p
               key={scoreBump}
-              className={`text-xl sm:text-2xl font-bold text-white leading-none ${scoreBump ? "animate-score-pop" : ""}`}
+              className={`text-3xl font-black tabular-nums leading-none ${scoreBump ? "animate-score-pop" : ""}`}
             >
               {current_player.score ?? 0}
             </p>
-            <p className="text-[10px] text-slate-400">pts</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/40 mt-1">pts</p>
           </div>
         </div>
-      </div>
 
-      {/* Combo meter */}
-      <div className="h-6 px-3 flex items-center gap-2 bg-slate-800/30">
-        {combo >= 2 ? (
-          <>
-            <span
-              key={combo}
-              className={`text-xs font-black tracking-wider animate-score-pop ${
-                combo >= 5 ? "text-orange-400" : combo >= 3 ? "text-yellow-300" : "text-emerald-300"
-              }`}
-            >
-              {combo >= 5 ? "\u{1F525} " : ""}
-              {combo}x COMBO
-            </span>
-            <div className="flex-1 h-1.5 bg-slate-700 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full ${
-                  comboFraction < 0.3 ? "bg-red-500" : combo >= 5 ? "bg-orange-400" : "bg-emerald-400"
+        {/* Combo meter */}
+        <div className="h-7 px-2 flex items-center gap-2">
+          {combo >= 2 ? (
+            <>
+              <span
+                key={combo}
+                className={`text-xs font-black tracking-wider animate-score-pop ${
+                  combo >= 5 ? "text-orange-400" : combo >= 3 ? "text-amber-300" : "text-zap"
                 }`}
-                style={{ width: `${Math.max(0, comboFraction) * 100}%` }}
-              />
-            </div>
-          </>
-        ) : combo === 1 ? (
-          <>
-            <span className="text-[10px] text-slate-400">Play again fast to start a combo!</span>
-            <div className="flex-1 h-1 bg-slate-700 rounded-full overflow-hidden">
-              <div className="h-full bg-slate-500" style={{ width: `${Math.max(0, comboFraction) * 100}%` }} />
-            </div>
-          </>
-        ) : (
-          <span className="text-[10px] text-slate-500">Chain words within 8s for up to 3x points</span>
-        )}
+              >
+                {combo >= 5 ? "\u{1F525} " : ""}
+                {combo}x COMBO
+              </span>
+              <div className="flex-1 h-1.5 bg-white/10 rounded-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full ${
+                    comboFraction < 0.3 ? "bg-rose-400" : combo >= 5 ? "bg-orange-400" : "bg-zap"
+                  }`}
+                  style={{ width: `${Math.max(0, comboFraction) * 100}%` }}
+                />
+              </div>
+            </>
+          ) : combo === 1 ? (
+            <>
+              <span className="text-[11px] font-semibold text-white/50">Quick, play another!</span>
+              <div className="flex-1 h-1 bg-white/10 rounded-full overflow-hidden">
+                <div className="h-full bg-white/40 rounded-full" style={{ width: `${Math.max(0, comboFraction) * 100}%` }} />
+              </div>
+            </>
+          ) : (
+            <span className="text-[11px] font-semibold text-white/30">Chain words within 8s for up to 3x</span>
+          )}
+        </div>
       </div>
 
       {/* Final-seconds vignette */}
@@ -487,10 +451,10 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
         <div
           className={`pointer-events-none absolute inset-0 z-10 transition-opacity ${
             flash === "jackpot"
-              ? "bg-yellow-300/30"
+              ? "bg-zap/25"
               : flash === "good"
-              ? "bg-emerald-400/10"
-              : "bg-red-500/15"
+              ? "bg-zap/[0.06]"
+              : "bg-rose-500/15"
           }`}
         />
       )}
@@ -501,13 +465,13 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
           <div key={p.id} className={`absolute text-center ${p.big ? "animate-jackpot" : "animate-float-up"}`}>
             <div
               className={`font-black drop-shadow-lg ${
-                p.big ? "text-5xl text-yellow-300" : "text-3xl text-emerald-300"
+                p.big ? "text-6xl text-zap" : "text-4xl text-white"
               }`}
             >
               +{p.points}
             </div>
             {p.label && (
-              <div className={`font-black tracking-widest ${p.big ? "text-lg text-orange-300" : "text-sm text-white"}`}>
+              <div className={`font-black tracking-widest ${p.big ? "text-lg text-white" : "text-sm text-zap"}`}>
                 {p.label}
               </div>
             )}
@@ -529,76 +493,85 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
 
       {/* Time's up overlay */}
       {isTimeUp && (
-        <div className="absolute inset-0 bg-slate-900/80 flex items-center justify-center z-30">
-          <div className="text-center">
-            <p className="text-3xl font-bold text-white mb-2">Time&apos;s Up!</p>
-            <p className="text-slate-400">Calculating results...</p>
+        <div className="absolute inset-0 bg-ink/80 backdrop-blur-sm flex items-center justify-center z-30">
+          <div className="text-center animate-pop-in">
+            <p className="text-5xl font-black mb-2">Time!</p>
+            <p className="text-white/50 font-semibold">Tallying scores…</p>
           </div>
         </div>
       )}
 
-      {/* Word history button - bottom right, above tile rack */}
-      <button
-        type="button"
-        className="absolute bottom-4 right-4 bg-slate-700/90 active:bg-slate-600 text-white rounded-full w-10 h-10 flex items-center justify-center shadow-lg z-20"
-        onClick={() => setShowHistory(true)}
-        aria-label="Show word history"
-      >
-        <AiOutlineInfoCircle size={22} />
-      </button>
-
-      {/* Word history modal - mobile optimized */}
-      {showHistory && (
-        <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-50"
-          onClick={() => setShowHistory(false)}
-        >
-          <div
-            className="bg-slate-800 rounded-t-2xl sm:rounded-xl shadow-xl w-full sm:max-w-sm max-h-[70vh] relative animate-slide-in"
-            onClick={(e) => e.stopPropagation()}
+      {/* Side tools: shuffle, sound, history */}
+      <div className="absolute right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2">
+        {wordCount !== null && wordCount > 0 && !isTimeUp && (
+          <button
+            onClick={handleShuffle}
+            disabled={isShuffling}
+            className={`icon-btn w-11 h-11 disabled:opacity-50 ${
+              wordCount <= 15 ? "!bg-zap/15 !border-zap/50 !text-zap" : ""
+            }`}
+            title={wordCount <= 15 ? "Free shuffle!" : `Shuffle costs ${SHUFFLE_PENALTY} points`}
+            aria-label={wordCount <= 15 ? "Free shuffle" : `Shuffle (-${SHUFFLE_PENALTY}pts)`}
           >
-            {/* Handle bar for mobile sheet */}
-            <div className="sm:hidden flex justify-center pt-2 pb-1">
-              <div className="w-10 h-1 bg-slate-600 rounded-full" />
-            </div>
+            <FiShuffle size={18} className={isShuffling ? "animate-spin" : ""} />
+          </button>
+        )}
+        <button
+          onClick={toggleMute}
+          className="icon-btn w-11 h-11"
+          aria-label={muted ? "Unmute sounds" : "Mute sounds"}
+          title={muted ? "Unmute" : "Mute"}
+        >
+          {muted ? <FiVolumeX size={18} /> : <FiVolume2 size={18} />}
+        </button>
+        <button
+          type="button"
+          className="icon-btn w-11 h-11 relative"
+          onClick={() => setShowHistory(true)}
+          aria-label="Show word history"
+          title="Your words"
+        >
+          <FiList size={18} />
+          {submittedInputs.length > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zap text-ink text-[10px] font-black flex items-center justify-center">
+              {submittedInputs.length}
+            </span>
+          )}
+        </button>
+      </div>
 
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-700">
-              <h2 className="text-lg font-bold text-white">Word History</h2>
-              <button
-                type="button"
-                className="text-slate-400 active:text-white w-8 h-8 flex items-center justify-center rounded-full"
-                onClick={() => setShowHistory(false)}
-                aria-label="Close"
-              >
-                <span className="text-2xl leading-none">&times;</span>
-              </button>
-            </div>
-
-            {/* Content */}
-            <div className="p-4 overflow-y-auto max-h-[calc(70vh-80px)]">
-              {submittedInputs.length === 0 ? (
-                <p className="text-slate-400 text-center py-8">No words played yet</p>
-              ) : (
-                <div className="space-y-2">
-                  {submittedInputs.map((word, index) => (
-                    <div
-                      key={index}
-                      className="flex justify-between items-center bg-slate-700/50 rounded-lg px-4 py-3"
-                    >
-                      <span className="text-white font-semibold text-base">
-                        {word.toUpperCase()}
-                      </span>
-                      <span className="text-emerald-400 font-bold">
-                        {formatPoints(calculatePoints(word))}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+      {/* Word history sheet */}
+      {showHistory && (
+        <Sheet onClose={() => setShowHistory(false)}>
+          <div className="flex items-center justify-between px-6 pt-4 pb-2">
+            <h2 className="text-xl font-black">Your words</h2>
+            <button
+              type="button"
+              className="icon-btn w-9 h-9"
+              onClick={() => setShowHistory(false)}
+              aria-label="Close"
+            >
+              <FiX size={18} />
+            </button>
           </div>
-        </div>
+          <div className="px-6 pb-6 pt-2">
+            {submittedInputs.length === 0 ? (
+              <p className="text-white/40 text-center py-10 font-semibold">No words yet. Get spelling!</p>
+            ) : (
+              <div className="space-y-2">
+                {submittedInputs.map((word, index) => (
+                  <div
+                    key={index}
+                    className="flex justify-between items-center bg-white/[0.04] border border-white/[0.06] rounded-2xl px-4 py-3"
+                  >
+                    <span className="font-black tracking-[0.12em]">{word.toUpperCase()}</span>
+                    <span className="text-zap font-black tabular-nums">{calculatePoints(word)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </Sheet>
       )}
     </div>
   );

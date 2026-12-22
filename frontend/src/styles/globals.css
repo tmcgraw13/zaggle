@@ -2,27 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Color tokens */
+/* Theme tokens */
 :root {
-  --foreground-rgb: 0, 0, 0;
-  --background-start-rgb: 214, 219, 220;
-  --background-end-rgb: 255, 255, 255;
-
-  /* Zaggle theme colors */
-  --color-primary: #4F46E5;
-  --color-success: #10B981;
-  --color-warning: #F59E0B;
-  --color-danger: #EF4444;
-  --color-surface: #1E293B;
-  --color-bg: #0F172A;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --foreground-rgb: 255, 255, 255;
-    --background-start-rgb: 15, 23, 42;
-    --background-end-rgb: 30, 41, 59;
-  }
+  --bg: #0B0B12;
+  --zap: #C6F432;
+  --grape: #8B5CF6;
 }
 
 /* Page background + foreground */
@@ -33,17 +17,118 @@ html, body {
 }
 
 body {
-  color: rgb(var(--foreground-rgb));
-  background: linear-gradient(
-      to bottom,
-      transparent,
-      rgb(var(--background-end-rgb))
-    )
-    rgb(var(--background-start-rgb));
+  color: #fff;
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(60rem 40rem at 10% -10%, rgba(139, 92, 246, 0.22), transparent 60%),
+    radial-gradient(50rem 35rem at 110% 10%, rgba(236, 72, 153, 0.14), transparent 60%),
+    radial-gradient(50rem 40rem at 50% 120%, rgba(198, 244, 50, 0.08), transparent 60%);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
   position: fixed;
   width: 100%;
+}
+
+@layer components {
+  /* Frosted surface */
+  .glass {
+    @apply bg-white/[0.04] border border-white/[0.08] backdrop-blur-xl rounded-3xl;
+  }
+
+  /* Chunky pressable buttons */
+  .btn {
+    @apply relative inline-flex items-center justify-center gap-2 font-display font-bold
+           rounded-2xl px-6 py-4 text-base select-none transition-all duration-100
+           active:translate-y-[3px] disabled:opacity-40 disabled:pointer-events-none;
+  }
+  .btn-zap {
+    @apply btn bg-zap text-ink;
+    box-shadow: 0 4px 0 0 #7FA30F, 0 10px 30px -10px rgba(198, 244, 50, 0.6);
+  }
+  .btn-zap:active { box-shadow: 0 1px 0 0 #7FA30F; }
+  .btn-grape {
+    @apply btn bg-grape text-white;
+    box-shadow: 0 4px 0 0 #5B33C4, 0 10px 30px -10px rgba(139, 92, 246, 0.6);
+  }
+  .btn-grape:active { box-shadow: 0 1px 0 0 #5B33C4; }
+  .btn-ghost {
+    @apply btn bg-white/[0.06] text-white border border-white/10;
+    box-shadow: 0 4px 0 0 rgba(255, 255, 255, 0.06);
+  }
+  .btn-ghost:active { box-shadow: 0 1px 0 0 rgba(255, 255, 255, 0.06); }
+
+  .icon-btn {
+    @apply w-10 h-10 inline-flex items-center justify-center rounded-full bg-white/[0.06]
+           border border-white/10 text-white/80 hover:bg-white/10 active:scale-95 transition;
+  }
+
+  .field {
+    @apply w-full px-4 py-3.5 bg-white/[0.04] border border-white/10 rounded-2xl text-white
+           placeholder-white/30 font-display font-semibold text-lg
+           focus:outline-none focus:border-zap/70 focus:ring-4 focus:ring-zap/10 transition;
+  }
+
+  .label {
+    @apply block text-[11px] font-bold uppercase tracking-[0.18em] text-white/40 mb-2;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider
+           px-2 py-0.5 rounded-full;
+  }
+
+  /* CSS word tile (matches the in-game Pixi tiles) */
+  .ztile {
+    @apply relative inline-flex items-center justify-center bg-white text-ink font-display font-black rounded-xl;
+    box-shadow: 0 5px 0 0 #C9C9DA, 0 12px 24px -8px rgba(0, 0, 0, 0.6);
+  }
+  .ztile-points {
+    @apply absolute bottom-0.5 right-1 text-[0.32em] font-bold text-ink/40 leading-none;
+  }
+  /* 80s synthwave logo tile: sunset gradient, scanlines, cyan offset + neon glow */
+  .ztile-retro {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    font-family: var(--font-display); font-weight: 900; font-style: italic; color: #fff;
+    background: linear-gradient(180deg, #FFE66D 0%, #FF9F45 35%, #FF4F9A 68%, #8B5CF6 100%);
+    box-shadow: 4px 4px 0 0 #22D3EE, 0 0 18px rgba(255, 79, 154, .55);
+    text-shadow: 2px 2px 0 #2A0A3D;
+    overflow: hidden;
+  }
+  .ztile-retro::after {
+    content: ""; position: absolute; left: 0; right: 0; top: 58%; bottom: 0; pointer-events: none;
+    background: repeating-linear-gradient(180deg, transparent 0 3px, rgba(11, 11, 18, .32) 3px 5px);
+  }
+  .ztile-retro > :not(.ztile-points) { position: relative; z-index: 1; }
+  .ztile-retro > .ztile-points { z-index: 1; color: #fff; font-style: normal; text-shadow: 1px 1px 0 #2A0A3D; }
+  .ztile-retro-sm { box-shadow: 2px 2px 0 0 #22D3EE, 0 0 8px rgba(255, 79, 154, .45); text-shadow: 1px 1px 0 #2A0A3D; }
+}
+
+/* Logo tiles drop in one by one */
+@keyframes tile-drop {
+  0% { transform: translateY(-24px) rotate(-8deg); opacity: 0; }
+  60% { transform: translateY(4px) rotate(2deg); opacity: 1; }
+  100% { transform: translateY(0) rotate(var(--tilt, 0deg)); opacity: 1; }
+}
+.animate-tile-drop {
+  animation: tile-drop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.animate-bob {
+  animation: bob 2.4s ease-in-out infinite;
+}
+
+@keyframes fade-up {
+  0% { transform: translateY(12px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+.animate-fade-up {
+  animation: fade-up 0.4s ease-out both;
 }
 
 /* Small utility additions */
@@ -185,24 +270,6 @@ body {
   display: none;
 }
 
-/* Tile styles */
-.tile {
-  border-radius: 1rem;
-  background-color: #FEF3C7;
-  border: 3px solid #F59E0B;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
-  transition: transform 0.1s ease, box-shadow 0.1s ease;
-}
-.tile:hover {
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
-  transform: scale(1.05);
-}
-.tile:active,
-.tile.dragging {
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.2);
-  transform: scale(1.1) rotate(2deg);
-}
-
 /* Valid word glow */
 .valid-glow {
   box-shadow: 0 0 20px rgba(16, 185, 129, 0.5);
@@ -211,11 +278,6 @@ body {
 /* Invalid word shake */
 .invalid-shake {
   animation: shake 0.3s ease-in-out;
-}
-
-/* Game background gradient */
-.game-bg {
-  background: linear-gradient(to bottom, #0F172A, #1E293B);
 }
 
 /* Leaderboard highlight animation */
@@ -229,64 +291,6 @@ body {
 }
 .highlight-score {
   animation: highlight-score 1s ease-out;
-}
-
-/* Button styles */
-.btn-primary {
-  background-color: #4F46E5;
-  color: white;
-  border-radius: 0.5rem;
-  padding: 0.5rem 1rem;
-  font-weight: 500;
-  transition: background-color 150ms;
-}
-.btn-primary:hover {
-  background-color: #4338CA;
-}
-.btn-primary:active {
-  background-color: #3730A3;
-}
-.btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-success {
-  background-color: #10B981;
-  color: white;
-  border-radius: 0.5rem;
-  padding: 0.5rem 1rem;
-  font-weight: 500;
-  transition: background-color 150ms;
-}
-.btn-success:hover {
-  background-color: #059669;
-}
-.btn-success:active {
-  background-color: #047857;
-}
-.btn-success:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  background-color: #334155;
-  color: white;
-  border-radius: 0.5rem;
-  padding: 0.5rem 1rem;
-  font-weight: 500;
-  transition: background-color 150ms;
-}
-.btn-secondary:hover {
-  background-color: #1E293B;
-}
-.btn-secondary:active {
-  background-color: #0F172A;
-}
-.btn-secondary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 /* Big score popup for jackpots / high combos */

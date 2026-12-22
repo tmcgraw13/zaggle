@@ -1,0 +1,72 @@
+# Zaggle - Claude Code Instructions
+
+Fast multiplayer word game. Next.js + PixiJS frontend (also shipped as iOS and
+Android apps through Capacitor), Flask + Socket.IO game server, Supabase for
+accounts, admin data and the daily challenge.
+
+## Use Make Commands
+Always use a `make` target when one exists. Don't run raw `supabase`, `npx cap`,
+`xcodebuild` or `docker compose` commands when a target covers it. `make help`
+lists everything.
+
+Targets are grouped by environment: **local** targets use Docker Compose and the
+Supabase CLI stack on localhost and never read the `pass` store; **production**
+targets load credentials from `pass` (`zaggle/prod/...`) and refuse to build
+against a localhost URL.
+
+| Category | Command | What it does |
+|---|---|---|
+| **Setup** | `make setup` | Install deps, start Supabase, write local env files |
+| **Local · Run** | `make start` | Supabase + web (http://localhost:3000) + game server (:8081) |
+| | `make stop` | Stop web + game server |
+| **Local · Supabase** | `make db-start` / `make db-stop` | Start / stop local Supabase (Studio: http://127.0.0.1:55323) |
+| | `make migrate` | Apply pending migrations (safe) |
+| | `make env-local` | Write `frontend/.env.development.local` from the running stack |
+| | `make admin-grant PHONE=+15555550100` | Make a local player admin |
+| | `make cron-setup` / `make drop-now` | Wire / trigger the midnight daily-challenge drop |
+| **Local · Apps** | `make ios-local` / `make android-local` | Run the app in the simulator / emulator against local services |
+| **Production** | `make creds-show` | Show what a prod build would use (masked) |
+| | `make ios-prod` / `make ios-archive` | Build with prod creds, open Xcode / archive |
+| | `make verify-ios` | Preflight the archive before App Store upload |
+| | `make android-prod` | Signed Play Store bundle |
+| | `make db-push-prod` | Push migrations to production |
+| | `make functions-deploy` | Deploy Edge Functions |
+| | `make secrets-prod` / `make cron-setup-prod` | Set function secrets / wire the prod midnight drop |
+| **Utilities** | `make icons` | Regenerate app icons + splash from `frontend/assets/*.svg` |
+
+Local test sign-in: phone `(555) 555-0100` (also `-0101`, `-0102`), code `123456`.
+
+## Database Migrations
+- Migrations live in `supabase/migrations/`, timestamped, forward-only.
+- **Local:** `make migrate`. **Production:** `make db-push-prod`, only after verifying locally.
+- Never edit a migration that has been applied; add a new one.
+- Supabase grants every table to `authenticated` by default. When you need
+  column-level grants, `REVOKE ALL` first (see `..._lock_ai_key_columns.sql`).
+
+## Treat Local Like Production
+Write migrations and code that work on an existing database with real data.
+`supabase db reset` is a last resort. If something only works after a reset,
+the migration is broken: fix it.
+
+## Accounts and Privacy
+- Sign-in is phone number + SMS code only (Supabase Auth). The phone number
+  stays in `auth.users`; never copy it into public tables or show it to other players.
+- Account deletion (required by Apple and Google) is the `delete-account` Edge Function.
+
+## AI (Claude)
+- Every Claude call goes through an Edge Function, never the app, and is logged
+  to `public.ai_usage` with tokens, cost and the key used.
+- `public.get_ai_config(feature)` decides whether a call may happen and with which
+  key and model: the `ai_enabled` flag, the feature's own switch, and the key's
+  switch must all be on. Keys live in Supabase Vault; only the service role can read them.
+- New AI features: add a row to `public.ai_features` in a migration and call
+  `get_ai_config` with that feature name.
+- The daily challenge makes exactly one Claude call per day, at the midnight drop.
+
+## Rooms and the App Build
+- Rooms are `/room?code=ABCD` (not `/room/ABCD`) so the app can be a static
+  export. The web server redirects old links.
+- `NEXT_OUTPUT=export` builds the static app bundle; the Makefile sets it.
+- Inside the app the page runs from `capacitor://localhost` (iOS) or
+  `https://localhost` (Android), so never derive server URLs from
+  `window.location` there. Use the build-time env vars.

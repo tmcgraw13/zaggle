@@ -16,6 +16,8 @@ services:
       - "3000:3000"
     volumes:
       - ./frontend:/app
+      # Keep the container's build output separate from host `next build` runs
+      - /app/.next
     networks:
       - app-network
     command: npm run dev

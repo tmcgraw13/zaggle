@@ -19,3 +19,12 @@ export const getIconLabel = (icon: IconType): string => {
   };
   return labels[icon] || icon;
 };
+
+export const ICON_SRC: Record<IconType, string> = {
+  dog: "/characters/dog.gif",
+  water: "/characters/water.gif",
+  fire: "/characters/fire.gif",
+  penguin: "/characters/penguin.gif",
+  christmas: "/characters/christmas.gif",
+  computer: "/characters/computer.gif",
+};

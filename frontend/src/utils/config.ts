@@ -1,6 +1,15 @@
+import { Capacitor } from "@capacitor/core";
+
 // Get server URL - check URL params, localStorage, environment variable, or derive from host
 const getServerUrl = (): string => {
   const envUrl = process.env.NEXT_PUBLIC_SERVER_URL;
+
+  // Inside the iOS/Android app the page is served from capacitor://localhost or
+  // https://localhost, so the host-based guesses below would be wrong. The app
+  // always uses the URL it was built with.
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+    return envUrl || "http://localhost:8081";
+  }
 
   // On the server (SSR), use the env URL or default
   if (typeof window === "undefined") {

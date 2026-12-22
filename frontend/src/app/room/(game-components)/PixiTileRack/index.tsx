@@ -20,7 +20,7 @@ import React, {
 import * as PIXI from "pixi.js";
 import { SlotManager } from "./SlotManager";
 import { TileManager } from "./TileManager";
-import { calculatePoints, formatPoints } from "@/utils/scoring";
+import { calculatePoints } from "@/utils/scoring";
 
 export interface PixiTileRackProps {
   hand: string[];
@@ -94,7 +94,7 @@ function getTileSize(): number {
   if (width < 360) return 44;
   if (width < 400) return 48;
   if (width < 500) return 52;
-  return 56;
+  return 60;
 }
 
 const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
@@ -356,53 +356,44 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
 
         {/* Fixed bottom bar - always visible */}
         <div
-          className="fixed left-0 right-0 bottom-0 bg-slate-800 z-50"
+          className="fixed left-0 right-0 bottom-0 z-50 bg-gradient-to-t from-ink via-ink/95 to-transparent pt-6"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
-          {/* Word validation display */}
-          <div className="flex items-center justify-center gap-2 py-2">
+          {/* Word preview */}
+          <div className="flex items-center justify-center gap-2 h-8 mb-2">
             {currentWord.length > 0 ? (
               <>
                 <span
-                  className={`text-lg font-bold ${
-                    isValidWord ? "text-emerald-400" : "text-slate-400"
+                  className={`text-2xl font-black tracking-[0.15em] transition-colors ${
+                    isValidWord ? "text-zap" : currentWord.length >= 3 ? "text-rose-400" : "text-white/50"
                   }`}
                 >
                   {currentWord}
                 </span>
                 {isValidWord && (
-                  <span className="text-emerald-400 font-bold">
-                    {formatPoints(points)}
-                  </span>
-                )}
-                {!isValidWord && currentWord.length >= 3 && (
-                  <span className="text-red-400 text-sm">✗</span>
+                  <span className="chip bg-zap text-ink text-xs animate-pop-in">+{points}</span>
                 )}
               </>
             ) : (
-              <span className="text-slate-500 text-sm">Tap or flick tiles</span>
+              <span className="text-white/30 text-sm font-semibold">Tap or flick tiles up to spell</span>
             )}
           </div>
 
-          {/* Action buttons */}
-          <div className="flex justify-center gap-3 px-4 pb-4">
+          {/* Actions */}
+          <div className="flex justify-center gap-3 px-5 pb-5 max-w-md mx-auto">
             <button
               onClick={handleClear}
               disabled={currentWord.length === 0}
-              className="px-6 py-3 bg-slate-600 text-white text-base rounded-xl font-medium
-                         disabled:opacity-30 disabled:cursor-not-allowed
-                         active:bg-slate-500 transition-colors min-w-[100px]"
+              className="btn-ghost flex-1 py-3.5"
             >
               Clear
             </button>
             <button
               onClick={handleSubmit}
               disabled={!isValidWord || disabled}
-              className="px-8 py-3 bg-emerald-600 text-white text-base rounded-xl font-bold
-                         disabled:opacity-30 disabled:cursor-not-allowed
-                         active:bg-emerald-500 transition-colors min-w-[120px]"
+              className="btn-zap flex-[2] py-3.5 text-lg"
             >
-              Submit
+              Play word
             </button>
           </div>
         </div>

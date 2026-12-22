@@ -1,0 +1,232 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import { FiArrowLeft } from "react-icons/fi";
+import { useAuth } from "./AuthProvider";
+import CharacterPicker from "@/components/CharacterPicker";
+import { getRandomIcon, IconType } from "@/utils/randomIcon";
+import { formatAsTyped, prettyPhone, toE164 } from "@/lib/phone";
+
+const RESEND_SECONDS = 30;
+
+function friendlyError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/expired|invalid/i.test(msg)) return "That code didn't work. Check it, or send a new one.";
+  if (/rate|too many|security purposes/i.test(msg)) return "Too many tries. Wait a minute and try again.";
+  if (/phone/i.test(msg)) return "We couldn't text that number. Double-check it?";
+  return "Something went wrong. Try again.";
+}
+
+/**
+ * Phone sign-in: number → 6-digit code → (first time only) name + character.
+ * Renders whichever step the player is on, based on auth status.
+ */
+export default function SignIn({ subtitle }: { subtitle?: string }) {
+  const { status } = useAuth();
+  if (status === "needs-profile") return <ProfileStep />;
+  return <PhoneSteps subtitle={subtitle} />;
+}
+
+function PhoneSteps({ subtitle }: { subtitle?: string }) {
+  const { sendCode, verifyCode } = useAuth();
+  const [step, setStep] = useState<"phone" | "code">("phone");
+  const [phoneInput, setPhoneInput] = useState("");
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [resendIn, setResendIn] = useState(0);
+  const codeRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
+
+  const e164 = toE164(phoneInput);
+
+  const submitPhone = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!e164 || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await sendCode(e164);
+      setPhone(e164);
+      setCode("");
+      setStep("code");
+      setResendIn(RESEND_SECONDS);
+      setTimeout(() => codeRef.current?.focus(), 50);
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitCode = async (value: string) => {
+    if (value.length !== 6 || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await verifyCode(phone, value);
+    } catch (err) {
+      setError(friendlyError(err));
+      setCode("");
+      codeRef.current?.focus();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resend = async () => {
+    if (resendIn > 0 || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await sendCode(phone);
+      setResendIn(RESEND_SECONDS);
+    } catch (err) {
+      setError(friendlyError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (step === "code") {
+    return (
+      <div className="w-full animate-fade-up">
+        <button
+          type="button"
+          onClick={() => {
+            setStep("phone");
+            setError(null);
+          }}
+          className="inline-flex items-center gap-1 text-white/50 text-sm font-semibold mb-4 active:text-white"
+        >
+          <FiArrowLeft size={14} /> Change number
+        </button>
+        <h2 className="text-2xl font-black">Enter your code</h2>
+        <p className="text-white/50 text-sm mt-1 mb-5">
+          Sent to <span className="text-white font-semibold">{prettyPhone(phone)}</span>
+        </p>
+        <input
+          ref={codeRef}
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9]*"
+          maxLength={6}
+          value={code}
+          onChange={(e) => {
+            const v = e.target.value.replace(/\D/g, "").slice(0, 6);
+            setCode(v);
+            if (v.length === 6) submitCode(v);
+          }}
+          placeholder="••••••"
+          aria-label="6-digit code"
+          className="field text-center text-3xl tracking-[0.5em] font-black placeholder:tracking-[0.5em]"
+          disabled={busy}
+        />
+        {error && <p className="text-rose-400 text-sm font-semibold mt-3">{error}</p>}
+        <button
+          type="button"
+          onClick={() => submitCode(code)}
+          disabled={code.length !== 6 || busy}
+          className="btn-zap w-full text-lg mt-4"
+        >
+          {busy ? "Checking…" : "Continue"}
+        </button>
+        <button
+          type="button"
+          onClick={resend}
+          disabled={resendIn > 0 || busy}
+          className="w-full text-center text-sm font-semibold mt-4 text-white/50 disabled:text-white/25"
+        >
+          {resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={submitPhone} className="w-full animate-fade-up">
+      <h2 className="text-2xl font-black">What&apos;s your number?</h2>
+      <p className="text-white/50 text-sm mt-1 mb-5">
+        {subtitle ?? "No passwords. We'll text you a code and you're in."}
+      </p>
+      <input
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        value={phoneInput}
+        onChange={(e) => setPhoneInput(formatAsTyped(e.target.value))}
+        placeholder="(555) 555-0100"
+        aria-label="Phone number"
+        className="field text-center text-xl tracking-wider"
+        autoFocus
+      />
+      {error && <p className="text-rose-400 text-sm font-semibold mt-3">{error}</p>}
+      <button type="submit" disabled={!e164 || busy} className="btn-zap w-full text-lg mt-4">
+        {busy ? "Sending…" : "Text me a code"}
+      </button>
+      <p className="text-white/30 text-[11px] text-center mt-4 leading-relaxed">
+        We&apos;ll text a one-time code to sign you in. Message and data rates may apply. Your number is
+        never shown to other players.
+      </p>
+    </form>
+  );
+}
+
+function ProfileStep() {
+  const { saveProfile } = useAuth();
+  const [name, setName] = useState("");
+  const [icon, setIcon] = useState<IconType>(() => getRandomIcon());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await saveProfile(name, icon);
+    } catch {
+      setError("Couldn't save that. Try again.");
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="w-full flex flex-col gap-6 animate-fade-up">
+      <div>
+        <h2 className="text-2xl font-black">You&apos;re in! Who are you?</h2>
+        <p className="text-white/50 text-sm mt-1">Friends will see this name and character.</p>
+      </div>
+      <div>
+        <label className="label" htmlFor="display-name">Name</label>
+        <input
+          id="display-name"
+          type="text"
+          className="field"
+          placeholder="Your name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          maxLength={12}
+          autoFocus
+          autoComplete="nickname"
+        />
+      </div>
+      <div>
+        <span className="label">Character</span>
+        <CharacterPicker value={icon} onChange={setIcon} />
+      </div>
+      {error && <p className="text-rose-400 text-sm font-semibold -mt-2">{error}</p>}
+      <button type="submit" disabled={!name.trim() || busy} className="btn-zap w-full text-lg">
+        {busy ? "Saving…" : "Let's play"}
+      </button>
+    </form>
+  );
+}

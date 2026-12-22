@@ -12,57 +12,49 @@ interface PlayersInLobbyProps {
 
 const PlayersInLobby: React.FC<PlayersInLobbyProps> = ({
   players,
-  isLeader,
   currentPlayer,
   onEditProfile,
 }) => {
   return (
-    <div className="bg-slate-800/50 rounded-xl p-4 mb-4">
-      <h3 className="text-slate-400 text-sm font-medium mb-3 text-center">
-        Players ({players.length})
-      </h3>
-      <div className="flex flex-wrap justify-center gap-3">
-        {players.map((player, index) => {
-          const isCurrentPlayer = player.username === currentPlayer;
-
+    <div>
+      <div className="flex items-baseline justify-between mb-3 px-1">
+        <span className="label mb-0">Players</span>
+        <span className="text-xs font-bold text-white/40 tabular-nums">{players.length}</span>
+      </div>
+      <div className="grid grid-cols-3 gap-2.5">
+        {players.map((player) => {
+          const isMe = player.username === currentPlayer;
+          const Card = isMe && onEditProfile ? "button" : "div";
           return (
-            <div
-              key={index}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg ${
-                player.isLeader
-                  ? "bg-indigo-600/30 border border-indigo-500/50"
-                  : "bg-slate-700/50"
-              }`}
+            <Card
+              key={player.username}
+              {...(isMe && onEditProfile ? { onClick: onEditProfile, type: "button" as const } : {})}
+              className={`relative glass !rounded-2xl p-3 flex flex-col items-center gap-1.5 animate-pop-in ${
+                isMe ? "ring-2 ring-zap/60" : ""
+              } ${isMe && onEditProfile ? "active:scale-95 transition" : ""}`}
             >
-              <div className="relative">
-                <div className="w-8 h-8">
-                  <PlayerIcon icon={player.icon} />
-                </div>
-                {/* Edit button for current player */}
-                {isCurrentPlayer && onEditProfile && (
-                  <button
-                    onClick={onEditProfile}
-                    className="absolute -bottom-1 -right-1 w-5 h-5 bg-indigo-600 rounded-full flex items-center justify-center active:bg-indigo-500"
-                    title="Edit profile"
-                  >
-                    <FiEdit2 size={10} className="text-white" />
-                  </button>
-                )}
+              <div className="w-12 h-12">
+                <PlayerIcon icon={player.icon} />
               </div>
-              <span className="text-white font-medium">{player.username}</span>
-              {player.isLeader && (
-                <span className="text-[10px] font-bold text-indigo-300 bg-indigo-500/30 px-1.5 py-0.5 rounded">
-                  HOST
+              <span className="text-sm font-bold truncate max-w-full">{player.username}</span>
+              <div className="flex gap-1 h-4">
+                {player.isLeader && <span className="chip bg-grape/25 text-grape-400">Host</span>}
+                {isMe && <span className="chip bg-zap/15 text-zap">You</span>}
+              </div>
+              {isMe && onEditProfile && (
+                <span className="absolute top-2 right-2 text-white/40">
+                  <FiEdit2 size={12} />
                 </span>
               )}
-              {isCurrentPlayer && !player.isLeader && (
-                <span className="text-[10px] font-bold text-emerald-300 bg-emerald-500/30 px-1.5 py-0.5 rounded">
-                  YOU
-                </span>
-              )}
-            </div>
+            </Card>
           );
         })}
+        {players.length < 3 && (
+          <div className="rounded-2xl border-2 border-dashed border-white/10 p-3 flex flex-col items-center justify-center gap-1 text-white/30 min-h-[116px]">
+            <span className="text-2xl leading-none">+</span>
+            <span className="text-[11px] font-semibold">Invite a friend</span>
+          </div>
+        )}
       </div>
     </div>
   );

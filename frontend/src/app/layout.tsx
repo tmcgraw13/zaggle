@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Outfit } from "next/font/google";
 import "../styles/globals.css";
-import Navbar from "@/components/Navbar";
+import AppShell from "@/components/AppShell";
 
-const inter = Inter({ subsets: ["latin"] });
+const outfit = Outfit({ subsets: ["latin"], variable: "--font-display", display: "swap" });
 
 export const metadata: Metadata = {
   title: "Zaggle - Word Game",
@@ -13,6 +13,8 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
     title: "Zaggle",
   },
+  // Next 14 only emits the deprecated apple- tag; Chrome wants the standard one too.
+  other: { "mobile-web-app-capable": "yes" },
 };
 
 export const viewport: Viewport = {
@@ -21,32 +23,16 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#0F172A",
+  themeColor: "#0B0B12",
 };
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body className={`${inter.className} min-h-[100dvh] flex flex-col bg-slate-900`}>
-        {/* Fixed navbar with safe area support */}
-        <div
-          className="fixed inset-x-0 top-0 z-50 bg-slate-800"
-          style={{ paddingTop: "env(safe-area-inset-top)" }}
-        >
-          <Navbar />
-        </div>
-
-        {/* Main content area */}
-        <main
-          className="flex-1"
-          style={{
-            paddingTop: "calc(60px + env(safe-area-inset-top))",
-          }}
-        >
-          {children}
-        </main>
+    <html lang="en" className={outfit.variable}>
+      <body className={`${outfit.className} min-h-[100dvh] flex flex-col`}>
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );

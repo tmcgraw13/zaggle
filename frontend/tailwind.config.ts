@@ -8,7 +8,29 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        display: ["var(--font-display)", "system-ui", "sans-serif"],
+      },
       colors: {
+        // Sleek theme tokens
+        ink: {
+          DEFAULT: "#0B0B12",
+          900: "#0B0B12",
+          800: "#13131D",
+          700: "#1C1C29",
+          600: "#2A2A3B",
+        },
+        zap: {
+          DEFAULT: "#C6F432", // electric lime — primary action
+          400: "#D4F75E",
+          500: "#C6F432",
+          600: "#A8D61A",
+        },
+        grape: {
+          DEFAULT: "#8B5CF6",
+          400: "#A78BFA",
+          500: "#8B5CF6",
+        },
         // Zaggle color palette
         primary: {
           DEFAULT: "#4F46E5", // Indigo-600
