@@ -9,9 +9,11 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { loadStats, PersonalStats } from "@/utils/personalStats";
 import DailyCard from "@/components/social/DailyCard";
 import NavLinks from "@/components/social/NavLinks";
+import { useFlags } from "@/lib/flags";
 
 export default function GameDashboard() {
   const { status, profile } = useAuth();
+  const flags = useFlags();
   const [stats, setStats] = useState<PersonalStats | null>(null);
 
   useEffect(() => {
@@ -41,8 +43,12 @@ export default function GameDashboard() {
 
             <div className="w-full max-w-xs mt-10 space-y-3 animate-fade-up" style={{ animationDelay: "550ms" }}>
               <DailyCard />
-              <CreateGame />
-              <JoinGame />
+              {flags.live_games && (
+                <>
+                  <CreateGame />
+                  <JoinGame />
+                </>
+              )}
             </div>
 
             {stats && (

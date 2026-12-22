@@ -23,7 +23,7 @@ against a localhost URL.
 | | `make migrate` | Apply pending migrations (safe) |
 | | `make env-local` | Write `frontend/.env.development.local` from the running stack |
 | | `make admin-grant PHONE=+15555550100` | Make a local player admin |
-| | `make cron-setup` / `make drop-now` | Wire / trigger the midnight daily-challenge drop |
+| | `make cron-setup` / `make drop-now` | Wire / trigger the 4am daily-challenge drop (and hourly reminders) |
 | **Local · Apps** | `make ios-local` / `make android-local` | Run the app in the simulator / emulator against local services |
 | **Production** | `make creds-show` | Show what a prod build would use (masked) |
 | | `make ios-prod` / `make ios-archive` | Build with prod creds, open Xcode / archive |
@@ -31,7 +31,7 @@ against a localhost URL.
 | | `make android-prod` | Signed Play Store bundle |
 | | `make db-push-prod` | Push migrations to production |
 | | `make functions-deploy` | Deploy Edge Functions |
-| | `make secrets-prod` / `make cron-setup-prod` | Set function secrets / wire the prod midnight drop |
+| | `make secrets-prod` / `make cron-setup-prod` | Set function secrets (AI, APNs, FCM) / wire the prod 4am drop |
 | **Utilities** | `make icons` | Regenerate app icons + splash from `frontend/assets/*.svg` |
 
 Local test sign-in: phone `(555) 555-0100` (also `-0101`, `-0102`), code `123456`.
@@ -53,15 +53,25 @@ the migration is broken: fix it.
   stays in `auth.users`; never copy it into public tables or show it to other players.
 - Account deletion (required by Apple and Google) is the `delete-account` Edge Function.
 
-## AI (Claude)
-- Every Claude call goes through an Edge Function, never the app, and is logged
+## AI (Claude and OpenAI)
+- Every AI call goes through an Edge Function, never the app, and is logged
   to `public.ai_usage` with tokens, cost and the key used.
 - `public.get_ai_config(feature)` decides whether a call may happen and with which
-  key and model: the `ai_enabled` flag, the feature's own switch, and the key's
-  switch must all be on. Keys live in Supabase Vault; only the service role can read them.
+  provider, key and model: the `ai_enabled` flag, the feature's own switch, and the
+  key's switch must all be on, and the model's provider must match the key's.
+  Keys live in Supabase Vault; only the service role can read them.
+- Models and prices live in `public.ai_models` (admins add OpenAI models there);
+  costs are computed from that table, not hardcoded.
 - New AI features: add a row to `public.ai_features` in a migration and call
   `get_ai_config` with that feature name.
-- The daily challenge makes exactly one Claude call per day, at the midnight drop.
+- The daily challenge makes exactly one AI call per day, at the 4am drop.
+
+## Flags and Notifications
+- Players read `public.feature_flags`; only admins change them. Gate new
+  player-facing features behind a flag (`useFlags()` in the app).
+- Push goes through the `notify` Edge Function: APNs directly for iOS, FCM for
+  Android. Device tokens live in `public.push_tokens` (service role only).
+- Deployment steps: `docs/DEPLOY.md`.
 
 ## Rooms and the App Build
 - Rooms are `/room?code=ABCD` (not `/room/ABCD`) so the app can be a static

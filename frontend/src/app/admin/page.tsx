@@ -42,9 +42,13 @@ interface Flag {
   updated_at: string;
 }
 
+type Provider = "anthropic" | "openai";
+const PROVIDER_NAME: Record<Provider, string> = { anthropic: "Anthropic", openai: "OpenAI" };
+
 interface AiKey {
   id: string;
   label: string;
+  provider: Provider;
   key_hint: string;
   enabled: boolean;
   last_checked_at: string | null;
@@ -62,11 +66,17 @@ interface AiFeature {
   model: string;
 }
 
-const MODELS: { id: string; name: string; price: string }[] = [
-  { id: "claude-opus-5-5", name: "Claude Opus 5.5", price: "$4 / $20 per M tokens" },
-  { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", price: "$2 / $10 per M tokens" },
-  { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", price: "$0.10 / $0.50 per M tokens" },
-];
+interface AiModel {
+  model: string;
+  provider: Provider;
+  label: string;
+  input_usd: number;
+  output_usd: number;
+  cache_read_usd: number;
+  selectable: boolean;
+}
+
+const priceText = (m: AiModel) => `$${Number(m.input_usd)} / $${Number(m.output_usd)} per M tokens`;
 
 interface Challenge {
   challenge_date: string;
@@ -135,6 +145,7 @@ function AdminDashboard() {
   const [dailyStats, setDailyStats] = useState<DailyStat[]>([]);
   const [keys, setKeys] = useState<AiKey[]>([]);
   const [features, setFeatures] = useState<AiFeature[]>([]);
+  const [models, setModels] = useState<AiModel[]>([]);
   const [keyUsage, setKeyUsage] = useState<Record<string, { calls: number; cost: number }>>({});
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -143,20 +154,21 @@ function AdminDashboard() {
     setLoading(true);
     setError(null);
     const supabase = getSupabase();
-    const [dash, fl, ch, ks, fs, ku, ds] = await Promise.all([
+    const [dash, fl, ch, ks, fs, ku, ds, ms] = await Promise.all([
       supabase.rpc("admin_dashboard", { days: 30 }),
       supabase.from("feature_flags").select("key, enabled, description, updated_at").order("key"),
       // Letters are hidden from players at the column level; admins read them here.
       supabase.rpc("admin_challenges", { p_since: isoDay(-1) }),
       supabase
         .from("ai_keys")
-        .select("id, label, key_hint, enabled, last_checked_at, last_check_ok, last_check_note, created_at")
+        .select("id, label, provider, key_hint, enabled, last_checked_at, last_check_ok, last_check_note, created_at")
         .order("created_at"),
       supabase.from("ai_features").select("feature, label, description, enabled, key_id, model").order("feature", { ascending: false }),
       supabase.rpc("admin_ai_key_usage"),
       supabase.rpc("admin_daily_stats", { days: 14 }),
+      supabase.from("ai_models").select("*").order("provider").order("label"),
     ]);
-    const firstError = [dash, fl, ch, ks, fs, ku, ds].find((r) => r.error)?.error;
+    const firstError = [dash, fl, ch, ks, fs, ku, ds, ms].find((r) => r.error)?.error;
     if (firstError) setError(firstError.message);
     setKeys((ks.data as AiKey[]) ?? []);
     setFeatures((fs.data as AiFeature[]) ?? []);
@@ -172,6 +184,7 @@ function AdminDashboard() {
     setFlags((fl.data as Flag[]) ?? []);
     setChallenges((ch.data as Challenge[]) ?? []);
     setDailyStats((ds.data as DailyStat[]) ?? []);
+    setModels((ms.data as AiModel[]) ?? []);
     setLoading(false);
   }, []);
 
@@ -265,9 +278,15 @@ function AdminDashboard() {
               key={f.feature}
               feature={f}
               keys={keys}
+              models={models}
               onChange={(next) => setFeatures((all) => all.map((x) => (x.feature === next.feature ? next : x)))}
             />
           ))}
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="label">AI models &amp; prices</h2>
+          <ModelsPanel models={models} features={features} onChanged={load} />
         </section>
 
         {/* Daily challenge */}
@@ -417,6 +436,7 @@ function KeysPanel({
 }) {
   const [label, setLabel] = useState("");
   const [secret, setSecret] = useState("");
+  const [provider, setProvider] = useState<Provider>("anthropic");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -433,9 +453,15 @@ function KeysPanel({
   const add = (e: React.FormEvent) => {
     e.preventDefault();
     if (!label.trim() || !secret.trim()) return;
-    run("add", () => getSupabase().rpc("admin_add_ai_key", { p_label: label, p_secret: secret })).then(() => {
+    // Save, then verify right away with a free call to the provider's models list.
+    run("add", async () => {
+      const supabase = getSupabase();
+      const { data: id, error } = await supabase.rpc("admin_add_ai_key", { p_label: label, p_secret: secret, p_provider: provider });
+      if (error || !id) return { error };
       setLabel("");
       setSecret("");
+      const { error: testError } = await supabase.functions.invoke("ai-keys", { body: { action: "test", key_id: id } });
+      return { error: testError ? { message: "Saved, but the test couldn't run. Press Test to retry." } : null };
     });
   };
 
@@ -455,7 +481,8 @@ function KeysPanel({
             <div className="flex items-start gap-4">
               <div className="flex-1 min-w-0">
                 <p className="font-bold truncate">
-                  {k.label} <span className="font-mono text-white/40 text-sm font-normal">{k.key_hint}</span>
+                  {k.label} <span className="font-mono text-white/40 text-sm font-normal">{k.key_hint}</span>{" "}
+                  <span className="chip bg-white/10 text-white/60 align-middle">{PROVIDER_NAME[k.provider]}</span>
                 </p>
                 <p className="text-xs mt-1">
                   {k.last_check_ok == null ? (
@@ -511,12 +538,24 @@ function KeysPanel({
 
       {envUsage && (
         <p className="text-white/40 text-xs tabular-nums">
-          Function secret (ANTHROPIC_API_KEY) this month: {envUsage.calls} calls · {usd(envUsage.cost)}
+          Function secrets (ANTHROPIC_API_KEY / OPENAI_API_KEY) this month: {envUsage.calls} calls · {usd(envUsage.cost)}
         </p>
       )}
 
       <form onSubmit={add} className="glass !rounded-2xl p-4 space-y-3">
         <p className="font-bold text-sm">Add a key</p>
+        <div className="flex gap-1 p-1 rounded-xl bg-white/[0.04]">
+          {(["anthropic", "openai"] as Provider[]).map((p) => (
+            <button
+              type="button"
+              key={p}
+              onClick={() => setProvider(p)}
+              className={`flex-1 py-2 rounded-lg text-sm font-bold ${provider === p ? "bg-white/10 text-white" : "text-white/45"}`}
+            >
+              {PROVIDER_NAME[p]}
+            </button>
+          ))}
+        </div>
         <input
           className="field !text-base"
           placeholder="Label, e.g. Main or Cheap test key"
@@ -527,14 +566,14 @@ function KeysPanel({
         <input
           className="field !text-base font-mono"
           type="password"
-          placeholder="sk-ant-…"
+          placeholder={provider === "anthropic" ? "sk-ant-…" : "sk-…"}
           value={secret}
           onChange={(e) => setSecret(e.target.value)}
           autoComplete="off"
           spellCheck={false}
         />
         <button type="submit" className="btn-zap w-full py-3" disabled={!label.trim() || !secret.trim() || !!busy}>
-          {busy === "add" ? "Saving…" : "Save key"}
+          {busy === "add" ? "Saving and testing…" : "Save and test key"}
         </button>
       </form>
     </div>
@@ -544,10 +583,12 @@ function KeysPanel({
 function FeatureRow({
   feature,
   keys,
+  models,
   onChange,
 }: {
   feature: AiFeature;
   keys: AiKey[];
+  models: AiModel[];
   onChange: (f: AiFeature) => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -568,6 +609,21 @@ function FeatureRow({
   };
 
   const selectedKey = keys.find((k) => k.id === feature.key_id);
+  const currentModel = models.find((m) => m.model === feature.model);
+  // With a key picked, only that provider's models make sense.
+  const choices = models.filter(
+    (m) => (m.selectable || m.model === feature.model) && (!selectedKey || m.provider === selectedKey.provider)
+  );
+
+  const pickKey = (keyId: string) => {
+    const key = keys.find((k) => k.id === keyId);
+    const patch: Partial<AiFeature> = { key_id: keyId || null };
+    if (key && currentModel?.provider !== key.provider) {
+      const first = models.find((m) => m.provider === key.provider && m.selectable);
+      if (first) patch.model = first.model;
+    }
+    update(patch);
+  };
 
   return (
     <div className="glass !rounded-2xl p-4 space-y-3">
@@ -585,12 +641,12 @@ function FeatureRow({
             className="field !text-sm !py-2.5"
             value={feature.key_id ?? ""}
             disabled={busy}
-            onChange={(e) => update({ key_id: e.target.value || null })}
+            onChange={(e) => pickKey(e.target.value)}
           >
-            <option value="">Function secret (ANTHROPIC_API_KEY)</option>
+            <option value="">Function secret (ANTHROPIC_API_KEY / OPENAI_API_KEY)</option>
             {keys.map((k) => (
               <option key={k.id} value={k.id}>
-                {k.label} {k.key_hint}{k.enabled ? "" : " (disabled)"}
+                {PROVIDER_NAME[k.provider]} · {k.label} {k.key_hint}{k.enabled ? "" : " (disabled)"}
               </option>
             ))}
           </select>
@@ -603,16 +659,16 @@ function FeatureRow({
             disabled={busy}
             onChange={(e) => update({ model: e.target.value })}
           >
-            {MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name} · {m.price}
+            {choices.map((m) => (
+              <option key={m.model} value={m.model}>
+                {m.label} · {priceText(m)}
               </option>
             ))}
           </select>
         </label>
       </div>
       {selectedKey && !selectedKey.enabled && (
-        <p className="text-amber-300 text-xs">! The selected key is disabled, so this feature won&apos;t call Claude.</p>
+        <p className="text-amber-300 text-xs">! The selected key is disabled, so this feature won&apos;t make AI calls.</p>
       )}
       {error && <p className="text-rose-400 text-xs">{error}</p>}
     </div>
@@ -743,6 +799,137 @@ function ChallengePanel({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function ModelsPanel({ models, features, onChanged }: { models: AiModel[]; features: AiFeature[]; onChanged: () => void }) {
+  const [form, setForm] = useState({ provider: "openai" as Provider, model: "", label: "", input: "", output: "", cache: "" });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const inUse = new Set(features.map((f) => f.model));
+
+  const run = async (id: string, fn: () => PromiseLike<{ error: { message: string } | null }>) => {
+    setBusy(id);
+    setError(null);
+    const { error } = await fn();
+    setBusy(null);
+    if (error) setError(error.message);
+    onChanged();
+  };
+
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    run("add", () =>
+      getSupabase().from("ai_models").insert({
+        provider: form.provider,
+        model: form.model.trim(),
+        label: form.label.trim() || form.model.trim(),
+        input_usd: Number(form.input) || 0,
+        output_usd: Number(form.output) || 0,
+        cache_read_usd: Number(form.cache) || 0,
+      })
+    ).then(() => setForm({ ...form, model: "", label: "", input: "", output: "", cache: "" }));
+  };
+
+  const setPrice = (m: AiModel, field: "input_usd" | "output_usd" | "cache_read_usd", value: string) => {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 0 || n === Number(m[field])) return;
+    run(m.model, () => getSupabase().from("ai_models").update({ [field]: n }).eq("model", m.model));
+  };
+
+  return (
+    <div className="space-y-3">
+      <p className="text-white/50 text-sm">
+        Prices are USD per million tokens and only drive the cost column. Enter what your provider charges you; the model
+        ID must match the provider&apos;s exactly (for example the name shown in the OpenAI dashboard).
+      </p>
+      {error && <p className="text-rose-400 text-sm">{error}</p>}
+      <div className="glass !rounded-2xl p-4 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-white/40 text-xs">
+              <th className="pb-2 font-semibold">Model</th>
+              <th className="pb-2 font-semibold">Input</th>
+              <th className="pb-2 font-semibold">Output</th>
+              <th className="pb-2 font-semibold">Cached</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/5">
+            {models.map((m) => (
+              <tr key={m.model} className={m.selectable ? "" : "opacity-50"}>
+                <td className="py-2 pr-2">
+                  <span className="font-semibold">{m.label}</span>
+                  <span className="block text-[11px] text-white/40 font-mono">
+                    {PROVIDER_NAME[m.provider]} · {m.model}
+                    {!m.selectable && " · fallback only"}
+                  </span>
+                </td>
+                {(["input_usd", "output_usd", "cache_read_usd"] as const).map((f) => (
+                  <td key={f} className="py-2 pr-2">
+                    <input
+                      className="field !text-sm !py-1.5 !px-2 w-20 tabular-nums"
+                      defaultValue={Number(m[f])}
+                      inputMode="decimal"
+                      disabled={busy === m.model}
+                      onBlur={(e) => setPrice(m, f, e.target.value)}
+                      aria-label={`${m.label} ${f}`}
+                    />
+                  </td>
+                ))}
+                <td className="py-2 text-right">
+                  {!inUse.has(m.model) && (
+                    <button
+                      className="text-white/30 hover:text-rose-300"
+                      disabled={!!busy}
+                      onClick={() => run(m.model, () => getSupabase().from("ai_models").delete().eq("model", m.model))}
+                      aria-label={`Remove ${m.label}`}
+                    >
+                      <FiTrash2 size={14} />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <form onSubmit={add} className="glass !rounded-2xl p-4 space-y-3">
+        <p className="font-bold text-sm">Add a model</p>
+        <div className="grid grid-cols-2 gap-2">
+          <select
+            className="field !text-sm !py-2.5"
+            value={form.provider}
+            onChange={(e) => setForm({ ...form, provider: e.target.value as Provider })}
+          >
+            <option value="openai">OpenAI</option>
+            <option value="anthropic">Anthropic</option>
+          </select>
+          <input
+            className="field !text-sm !py-2.5 font-mono"
+            placeholder="Model ID"
+            value={form.model}
+            onChange={(e) => setForm({ ...form, model: e.target.value.trim() })}
+            spellCheck={false}
+            autoCapitalize="none"
+          />
+          <input
+            className="field !text-sm !py-2.5 col-span-2"
+            placeholder="Display name (optional)"
+            value={form.label}
+            maxLength={40}
+            onChange={(e) => setForm({ ...form, label: e.target.value })}
+          />
+          <input className="field !text-sm !py-2.5" placeholder="Input $/M" inputMode="decimal" value={form.input} onChange={(e) => setForm({ ...form, input: e.target.value })} />
+          <input className="field !text-sm !py-2.5" placeholder="Output $/M" inputMode="decimal" value={form.output} onChange={(e) => setForm({ ...form, output: e.target.value })} />
+          <input className="field !text-sm !py-2.5 col-span-2" placeholder="Cached input $/M (optional)" inputMode="decimal" value={form.cache} onChange={(e) => setForm({ ...form, cache: e.target.value })} />
+        </div>
+        <button type="submit" className="btn-zap w-full py-3" disabled={!form.model || !!busy}>
+          {busy === "add" ? "Adding…" : "Add model"}
+        </button>
+      </form>
     </div>
   );
 }

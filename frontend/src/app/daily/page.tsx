@@ -20,6 +20,9 @@ import {
 } from "@/lib/social";
 import type { Player } from "@/models/player";
 import { logEvent } from "@/lib/events";
+import { useFlags } from "@/lib/flags";
+import NudgeButton from "@/components/social/NudgeButton";
+import { enablePush, pushState, type PushState } from "@/lib/push";
 
 type Phase = "loading" | "intro" | "playing" | "done";
 
@@ -230,6 +233,7 @@ function Intro({
   starting: boolean;
 }) {
   const played = friends.filter((f) => f.played_today && !f.is_me);
+  const nudge = useNudge();
   return (
     <>
       <Header
@@ -259,7 +263,7 @@ function Intro({
           <h2 className="label">
             Friends today {played.length > 0 && <span className="text-white/40">· {played.length} played</span>}
           </h2>
-          <LeaderList rows={friends} pendingLabel="not played yet" />
+          <LeaderList rows={friends} pendingLabel="not played yet" pendingAction={nudge} />
         </section>
       ) : (
         <Link href="/friends" className="btn-ghost w-full">
@@ -283,6 +287,7 @@ function Results({ daily, friends }: { daily: DailyStatus; friends: LeaderRow[] 
   const me = friends.find((f) => f.is_me);
   const playedFriends = friends.filter((f) => f.played_today);
   const beat = me ? playedFriends.filter((f) => !f.is_me && f.score < me.score).length : 0;
+  const nudge = useNudge();
 
   const share = async () => {
     const origin = process.env.NEXT_PUBLIC_SHARE_ORIGIN || window.location.origin;
@@ -330,7 +335,7 @@ function Results({ daily, friends }: { daily: DailyStatus; friends: LeaderRow[] 
                   : "Your friends are ahead today. Get them tomorrow!"}
               </p>
             )}
-            <LeaderList rows={friends} pendingLabel="not played yet" />
+            <LeaderList rows={friends} pendingLabel="not played yet" pendingAction={nudge} />
           </>
         ) : (
           <Link href="/friends" className="btn-grape w-full">
@@ -338,6 +343,8 @@ function Results({ daily, friends }: { daily: DailyStatus; friends: LeaderRow[] 
           </Link>
         )}
       </section>
+
+      <ReminderOptIn />
 
       <div className="grid grid-cols-2 gap-2">
         <Link href="/leaderboard" className="btn-ghost">
@@ -370,5 +377,32 @@ function Stat({ value, label }: { value: React.ReactNode; label: string }) {
       <p className="text-xl font-black tabular-nums">{value}</p>
       <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/40">{label}</p>
     </div>
+  );
+}
+
+/** Nudge buttons for friends who haven't played, when the nudges flag is on. */
+function useNudge() {
+  const flags = useFlags();
+  if (!flags.nudges) return undefined;
+  return function NudgeAction(row: LeaderRow) {
+    return <NudgeButton friendId={row.user_id} nudged={false} name={row.display_name} />;
+  };
+}
+
+/**
+ * In the app, offer a reminder for tomorrow's letters right after a run, when
+ * the player is most likely to say yes (and only if reminders are switched on).
+ */
+function ReminderOptIn() {
+  const flags = useFlags();
+  const [state, setState] = useState<PushState | null>(null);
+  useEffect(() => {
+    pushState().then(setState).catch(() => setState("unsupported"));
+  }, []);
+  if (!flags.daily_reminders || state !== "prompt") return null;
+  return (
+    <button onClick={async () => setState(await enablePush())} className="btn-grape w-full">
+      🔔 Remind me when new letters drop
+    </button>
   );
 }

@@ -12,12 +12,15 @@ export default function LeaderList({
   unit = "pts",
   pendingLabel,
   secondary,
+  pendingAction,
   empty = "Nobody here yet.",
 }: {
   rows: LeaderRow[];
   unit?: string;
   pendingLabel?: string;
   secondary?: (row: LeaderRow) => string | null;
+  /** Shown instead of pendingLabel on rows of players who haven't played (e.g. a nudge button). */
+  pendingAction?: (row: LeaderRow) => React.ReactNode;
   empty?: string;
 }) {
   if (rows.length === 0) return <p className="text-white/40 text-center py-10 font-semibold">{empty}</p>;
@@ -35,7 +38,7 @@ export default function LeaderList({
             <div
               className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 border ${
                 r.is_me ? "bg-zap/10 border-zap/40" : "bg-white/[0.04] border-white/[0.06]"
-              } ${pending ? "opacity-60" : ""}`}
+              } ${pending && !pendingAction ? "opacity-60" : ""}`}
             >
               <span className="w-7 text-center font-black tabular-nums text-white/60">
                 {pending ? "–" : r.rank <= 3 ? MEDALS[r.rank - 1] : r.rank}
@@ -54,7 +57,7 @@ export default function LeaderList({
               </span>
               <span className="text-right">
                 {pending ? (
-                  <span className="text-xs font-semibold text-white/40">{pendingLabel}</span>
+                  (!r.is_me && pendingAction?.(r)) || <span className="text-xs font-semibold text-white/40">{pendingLabel}</span>
                 ) : (
                   <>
                     <span className="block text-lg font-black tabular-nums leading-none">{r.score}</span>

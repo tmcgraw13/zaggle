@@ -8,13 +8,29 @@ import socket from "@/utils/socket";
 import { IconType } from "@/utils/randomIcon";
 import { useAuth } from "@/components/auth/AuthProvider";
 import SignIn from "@/components/auth/SignIn";
+import Link from "next/link";
+import { useFlags } from "@/lib/flags";
 
 /** Rooms live at /room?code=ABCD so the app can be pre-built for iOS/Android. */
 export default function RoomPage() {
+  const flags = useFlags();
+  if (!flags.loaded) return <Loading />;
+  if (!flags.live_games) return <LiveGamesOff />;
   return (
     <Suspense fallback={<Loading />}>
       <Room />
     </Suspense>
+  );
+}
+
+/** Shown for room links while the live_games flag is off. */
+function LiveGamesOff() {
+  return (
+    <div className="h-full flex flex-col items-center justify-center px-6 text-center gap-4">
+      <h1 className="text-2xl font-black">Live games are taking a break</h1>
+      <p className="text-white/50 max-w-xs">Play today&apos;s daily challenge and see how you stack up against your friends.</p>
+      <Link href="/daily" className="btn-zap px-6">Play the daily challenge</Link>
+    </div>
   );
 }
 

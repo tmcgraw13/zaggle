@@ -19,6 +19,8 @@ import {
 } from "@/lib/social";
 import { formatAsTyped } from "@/lib/phone";
 import { buzz } from "@/lib/haptics";
+import { useFlags } from "@/lib/flags";
+import NudgeButton from "@/components/social/NudgeButton";
 
 type Mode = "username" | "phone";
 
@@ -32,6 +34,7 @@ const RESULT_TEXT: Record<RequestResult, string> = {
 
 export default function FriendsPage() {
   const { status, profile } = useAuth();
+  const flags = useFlags();
   const { requests } = useFriendRequests();
   const [friends, setFriends] = useState<Friend[] | null>(null);
   const [mode, setMode] = useState<Mode>("username");
@@ -248,7 +251,11 @@ export default function FriendsPage() {
                   </span>
                   <span className="block text-xs text-white/40 truncate">@{f.username}</span>
                 </span>
-                <Score value={f.played_today ? f.today_score : "–"} label="today" />
+                {flags.nudges && !f.played_today ? (
+                  <NudgeButton friendId={f.user_id} nudged={f.nudged_today} name={f.display_name} />
+                ) : (
+                  <Score value={f.played_today ? f.today_score : "–"} label="today" />
+                )}
                 <Score value={f.week_score} label="week" />
                 <button
                   className="text-white/25 hover:text-white/60 px-1"

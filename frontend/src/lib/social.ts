@@ -20,6 +20,7 @@ export interface Friend {
   played_today: boolean;
   week_score: number;
   streak: number;
+  nudged_today: boolean;
 }
 
 export interface FriendRequest {

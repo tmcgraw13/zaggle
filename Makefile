@@ -43,7 +43,12 @@ NPX      := cd $(FRONTEND) && npx
 #   pass insert zaggle/prod/supabase-url          # https://<ref>.supabase.co
 #   pass insert zaggle/prod/supabase-anon-key     # publishable key
 #   pass insert zaggle/prod/supabase-db-password  # for db-push-prod
-#   pass insert zaggle/prod/anthropic-api-key     # for secrets-prod
+#   pass insert zaggle/prod/anthropic-api-key     # optional, for secrets-prod
+#   pass insert zaggle/prod/openai-api-key        # optional, for secrets-prod
+#   pass insert -m zaggle/prod/apns-key-p8        # iOS push: paste the .p8 file
+#   pass insert zaggle/prod/apns-key-id           # iOS push: the key's 10-char ID
+#   pass insert -m zaggle/prod/fcm-service-account  # Android push: paste the JSON
+#   pass generate -n zaggle/prod/cron-secret 32   # for cron-setup-prod
 #   pass insert zaggle/prod/android-keystore-password
 #   pass insert zaggle/prod/android-key-password
 #
@@ -137,7 +142,7 @@ help:
 	@echo "  link              Link the cloud project: REF=<project-ref>"
 	@echo "  db-push-prod      Push migrations to the production database"
 	@echo "  functions-deploy  Deploy Edge Functions to production"
-	@echo "  secrets-prod      Set Edge Function secrets (ANTHROPIC_API_KEY) from pass"
+	@echo "  secrets-prod      Set Edge Function secrets (AI keys, APNs, FCM) from pass"
 	@echo "  admin-grant-prod  Make a production player admin: PHONE=+1..."
 	@echo "  cron-setup-prod   Wire the 4am drop on production (run once)"
 	@echo ""
@@ -237,7 +242,7 @@ drop-now:
 
 local_build = cd $(FRONTEND) && CAP_ENV=local NEXT_OUTPUT=export \
 	NEXT_PUBLIC_SUPABASE_URL=$(1) NEXT_PUBLIC_SUPABASE_ANON_KEY=$(call local_env,ANON_KEY) \
-	NEXT_PUBLIC_SERVER_URL=$(2) npx next build
+	NEXT_PUBLIC_SERVER_URL=$(2) NEXT_PUBLIC_APNS_ENV=sandbox npx next build
 
 ios-local: db-start
 	$(LOCAL_NOTE)
@@ -353,12 +358,22 @@ functions-deploy:
 	supabase functions deploy daily-challenge --no-verify-jwt
 	supabase functions deploy ai-keys --no-verify-jwt
 	supabase functions deploy daily-play --no-verify-jwt
+	supabase functions deploy notify --no-verify-jwt
 	@echo "Done. Check secrets with: supabase secrets list"
 
 secrets-prod:
-	@key="$$(pass show $(PASS_PREFIX)/anthropic-api-key 2>/dev/null | head -1)"; \
-	[ -n "$$key" ] || { echo "Missing $(PASS_PREFIX)/anthropic-api-key in pass."; exit 1; }; \
-	supabase secrets set ANTHROPIC_API_KEY="$$key" >/dev/null && echo "ANTHROPIC_API_KEY set on the linked project."
+	@# Every entry is optional: AI keys can live in the admin panel instead, and
+	@# push for a platform stays off until its keys are set.
+	@set_from_pass() { v="$$(pass show $(PASS_PREFIX)/$$2 2>/dev/null)"; \
+	  if [ -n "$$v" ]; then supabase secrets set "$$1=$$v" >/dev/null && echo "  set $$1"; \
+	  else echo "  skip $$1 (no $(PASS_PREFIX)/$$2)"; fi; }; \
+	echo "Setting Edge Function secrets on the linked project:"; \
+	set_from_pass ANTHROPIC_API_KEY anthropic-api-key; \
+	set_from_pass OPENAI_API_KEY openai-api-key; \
+	set_from_pass APNS_KEY apns-key-p8; \
+	set_from_pass APNS_KEY_ID apns-key-id; \
+	set_from_pass FCM_SERVICE_ACCOUNT fcm-service-account; \
+	supabase secrets set APNS_TEAM_ID=T654YTLX6K APNS_BUNDLE_ID=com.tek19.zaggle >/dev/null && echo "  set APNS_TEAM_ID, APNS_BUNDLE_ID"
 
 admin-grant-prod:
 	@[ -n "$(PHONE)" ] || { echo "Usage: make admin-grant-prod PHONE=+1... (sign in with that number in the app first)"; exit 1; }

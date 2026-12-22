@@ -78,23 +78,29 @@ const CANDIDATES = 3;
 const FEATURE = "daily_challenge_review";
 const DEFAULT_MODEL = "claude-opus-5-5";
 
-// USD per million tokens, for the cost column. The model that served the call
-// is recorded, so a server-side fallback is priced at its own rate when known.
-const PRICING: Record<string, { input: number; output: number; cacheRead: number }> = {
-  "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
-  "claude-opus-5": { input: 5, output: 25, cacheRead: 0.5 },
-  "claude-opus-4-8": { input: 5, output: 25, cacheRead: 0.5 },
-  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1 },
-  "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.2 },
-  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01 },
-};
+interface Prices {
+  input: number;
+  output: number;
+  cache_read: number;
+}
 
 interface AiConfig {
   ready: boolean;
   reason?: string;
+  provider?: "anthropic" | "openai";
   model?: string;
   key_id?: string | null;
   api_key?: string | null;
+  prices?: Prices; // USD per million tokens, from public.ai_models
+}
+
+type Usage = { input: number; output: number; cacheRead: number };
+interface ReviewResult {
+  review: Review | null;
+  status: "ok" | "refused" | "error";
+  model: string | null;
+  usage: Usage;
+  error?: string;
 }
 
 /** Feature settings from the admin panel (global switch, feature switch, key, model). */
@@ -135,13 +141,13 @@ Otherwise approve it. Ordinary randomness is fine; only flag real problems.
 
 Review every candidate. Score each opening hand from 1 (barely playable) to 5 (lots of good words). Set chosen_candidate to the number of the approved candidate that will be most fun to play, or null if none is approved. Keep the summary to one or two sentences about the chosen one.`;
 
-async function reviewWithClaude(candidates: string[], cfg: AiConfig): Promise<{
-  review: Review | null;
-  status: "ok" | "refused" | "error";
-  model: string | null;
-  usage: { input: number; output: number; cacheRead: number };
-  error?: string;
-}> {
+function candidatesPrompt(candidates: string[]): string {
+  return candidates
+    .map((l, i) => `Candidate ${i + 1}\nOpening hand: ${l.slice(0, 7)}\nFull sequence (${l.length} letters):\n${l}`)
+    .join("\n\n");
+}
+
+async function reviewWithClaude(candidates: string[], cfg: AiConfig): Promise<ReviewResult> {
   const empty = { input: 0, output: 0, cacheRead: 0 };
   // A key picked in the admin panel wins; otherwise the function's own secret.
   const apiKey = cfg.api_key || Deno.env.get("ANTHROPIC_API_KEY");
@@ -165,9 +171,7 @@ async function reviewWithClaude(candidates: string[], cfg: AiConfig): Promise<{
       messages: [
         {
           role: "user",
-          content: candidates
-            .map((l, i) => `Candidate ${i + 1}\nOpening hand: ${l.slice(0, 7)}\nFull sequence (${l.length} letters):\n${l}`)
-            .join("\n\n"),
+          content: candidatesPrompt(candidates),
         },
       ],
     });
@@ -197,9 +201,103 @@ async function reviewWithClaude(candidates: string[], cfg: AiConfig): Promise<{
   }
 }
 
-function costUsd(model: string | null, u: { input: number; output: number; cacheRead: number }): number {
-  const p = PRICING[model ?? DEFAULT_MODEL] ?? PRICING[DEFAULT_MODEL];
-  return (u.input * p.input + u.output * p.output + u.cacheRead * p.cacheRead) / 1_000_000;
+// OpenAI structured output: the same shape as ReviewSchema, as strict JSON Schema.
+const REVIEW_JSON_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["candidates", "chosen_candidate", "summary"],
+  properties: {
+    candidates: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["candidate", "verdict", "opening_hand_score", "issues"],
+        properties: {
+          candidate: { type: "integer" },
+          verdict: { type: "string", enum: ["approve", "reject"] },
+          opening_hand_score: { type: "integer" },
+          issues: {
+            type: "array",
+            items: {
+              type: "object",
+              additionalProperties: false,
+              required: ["kind", "detail"],
+              properties: {
+                kind: { type: "string", enum: ["offensive", "unplayable", "too_hard", "other"] },
+                detail: { type: "string" },
+              },
+            },
+          },
+        },
+      },
+    },
+    chosen_candidate: { type: ["integer", "null"] },
+    summary: { type: "string" },
+  },
+};
+
+async function reviewWithOpenAI(candidates: string[], cfg: AiConfig): Promise<ReviewResult> {
+  const empty = { input: 0, output: 0, cacheRead: 0 };
+  const apiKey = cfg.api_key || Deno.env.get("OPENAI_API_KEY");
+  if (!apiKey) {
+    return { review: null, status: "error", model: null, usage: empty, error: "No OpenAI API key: add one in the admin panel" };
+  }
+  try {
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        model: cfg.model,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: candidatesPrompt(candidates) },
+        ],
+        response_format: { type: "json_schema", json_schema: { name: "letter_review", strict: true, schema: REVIEW_JSON_SCHEMA } },
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data?.error?.message ?? res.statusText;
+      const error = res.status === 401 ? "OpenAI API key was rejected"
+        : res.status === 429 ? "Rate limited (or out of credit) on the OpenAI API"
+        : `OpenAI API error ${res.status}: ${msg}`;
+      return { review: null, status: "error", model: cfg.model ?? null, usage: empty, error };
+    }
+    const usage = {
+      input: data.usage?.prompt_tokens ?? 0,
+      output: data.usage?.completion_tokens ?? 0,
+      cacheRead: data.usage?.prompt_tokens_details?.cached_tokens ?? 0,
+    };
+    const message = data.choices?.[0]?.message;
+    if (message?.refusal) {
+      return { review: null, status: "refused", model: data.model ?? cfg.model, usage, error: `Declined: ${message.refusal}` };
+    }
+    const parsed = ReviewSchema.safeParse(JSON.parse(message?.content ?? "null"));
+    if (!parsed.success) {
+      return { review: null, status: "error", model: data.model ?? cfg.model, usage, error: "No parsable review from OpenAI" };
+    }
+    return { review: parsed.data, status: "ok", model: data.model ?? cfg.model ?? null, usage };
+  } catch (err) {
+    return { review: null, status: "error", model: cfg.model ?? null, usage: empty, error: `Couldn't reach OpenAI: ${String(err)}` };
+  }
+}
+
+/**
+ * Cost of a call at the prices in public.ai_models. The served model can
+ * differ from the configured one (a server-side fallback, or OpenAI's dated
+ * snapshot names), so it's looked up first and the configured price is the fallback.
+ * Cached input is billed at the cache price; OpenAI counts it inside prompt tokens.
+ */
+async function costUsd(admin: SupabaseClient, cfg: AiConfig, model: string | null, u: Usage): Promise<number> {
+  let p = cfg.prices;
+  if (model && model !== cfg.model) {
+    const { data } = await admin.from("ai_models").select("input_usd, output_usd, cache_read_usd").eq("model", model).maybeSingle();
+    if (data) p = { input: Number(data.input_usd), output: Number(data.output_usd), cache_read: Number(data.cache_read_usd) };
+  }
+  if (!p) return 0;
+  const uncached = cfg.provider === "openai" ? Math.max(0, u.input - u.cacheRead) : u.input;
+  return (uncached * Number(p.input) + u.output * Number(p.output) + u.cacheRead * Number(p.cache_read)) / 1_000_000;
 }
 
 
@@ -240,7 +338,9 @@ async function decide(
   }
 
   const started = Date.now();
-  const result = await reviewWithClaude(candidates, cfg);
+  const result = cfg.provider === "openai"
+    ? await reviewWithOpenAI(candidates, cfg)
+    : await reviewWithClaude(candidates, cfg);
   await admin.from("ai_usage").insert({
     feature: FEATURE,
     key_id: cfg.key_id ?? null,
@@ -248,7 +348,7 @@ async function decide(
     input_tokens: result.usage.input,
     output_tokens: result.usage.output,
     cache_read_tokens: result.usage.cacheRead,
-    cost_usd: costUsd(result.model, result.usage),
+    cost_usd: await costUsd(admin, cfg, result.model, result.usage),
     status: result.status,
     error: result.error ?? null,
     latency_ms: Date.now() - started,

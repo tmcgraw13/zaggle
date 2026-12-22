@@ -1,8 +1,8 @@
-// Admin-only: check that a stored Anthropic key works.
+// Admin-only: check that a stored Anthropic or OpenAI key works.
 //
 // POST { action: "test", key_id: "<uuid>" }
 //
-// Uses the Models API (no tokens are billed) and records the result on the
+// Uses each provider's Models API (no tokens are billed) and records the result on the
 // key row so the admin panel can show a green/red status.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk@1.24.0";
@@ -38,20 +38,9 @@ Deno.serve(async (req) => {
   const { data: apiKey, error } = await admin.rpc("get_ai_key", { p_key_id: body.key_id });
   if (error || !apiKey) return json({ error: "Key not found" }, 404);
 
-  let ok = false;
-  let note: string;
-  try {
-    const client = new Anthropic({ apiKey: apiKey as string, maxRetries: 0 });
-    const model = await client.models.retrieve("claude-opus-5-5");
-    ok = true;
-    note = `Works · ${model.display_name} available`;
-  } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError) note = "Rejected: invalid or revoked key";
-    else if (err instanceof Anthropic.PermissionDeniedError) note = "Key lacks permission for this model";
-    else if (err instanceof Anthropic.RateLimitError) note = "Rate limited; try again shortly";
-    else if (err instanceof Anthropic.APIError) note = `Anthropic API error ${err.status}`;
-    else note = "Couldn't reach the Anthropic API";
-  }
+  const { data: keyRow } = await admin.from("ai_keys").select("provider").eq("id", body.key_id).maybeSingle();
+  const result = keyRow?.provider === "openai" ? await testOpenAI(apiKey as string) : await testAnthropic(apiKey as string);
+  const { ok, note } = result;
 
   await admin
     .from("ai_keys")
@@ -59,3 +48,33 @@ Deno.serve(async (req) => {
     .eq("id", body.key_id);
   return json({ ok, note });
 });
+
+async function testAnthropic(apiKey: string): Promise<{ ok: boolean; note: string }> {
+  try {
+    const client = new Anthropic({ apiKey, maxRetries: 0 });
+    const model = await client.models.retrieve("claude-opus-5-5");
+    return { ok: true, note: `Works · ${model.display_name} available` };
+  } catch (err) {
+    if (err instanceof Anthropic.AuthenticationError) return { ok: false, note: "Rejected: invalid or revoked key" };
+    if (err instanceof Anthropic.PermissionDeniedError) return { ok: false, note: "Key lacks permission for this model" };
+    if (err instanceof Anthropic.RateLimitError) return { ok: false, note: "Rate limited; try again shortly" };
+    if (err instanceof Anthropic.APIError) return { ok: false, note: `Anthropic API error ${err.status}` };
+    return { ok: false, note: "Couldn't reach the Anthropic API" };
+  }
+}
+
+async function testOpenAI(apiKey: string): Promise<{ ok: boolean; note: string }> {
+  try {
+    const res = await fetch("https://api.openai.com/v1/models", { headers: { authorization: `Bearer ${apiKey}` } });
+    if (res.ok) {
+      const data = (await res.json()) as { data?: unknown[] };
+      return { ok: true, note: `Works · ${data.data?.length ?? 0} models available` };
+    }
+    if (res.status === 401) return { ok: false, note: "Rejected: invalid or revoked key" };
+    if (res.status === 403) return { ok: false, note: "Key lacks permission (check its project and scopes)" };
+    if (res.status === 429) return { ok: false, note: "Rate limited; try again shortly" };
+    return { ok: false, note: `OpenAI API error ${res.status}` };
+  } catch {
+    return { ok: false, note: "Couldn't reach the OpenAI API" };
+  }
+}

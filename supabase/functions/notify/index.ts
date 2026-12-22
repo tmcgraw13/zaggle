@@ -1,0 +1,278 @@
+// Push notifications.
+//
+//   CRON (hourly, header x-cron-secret):  { action: "daily_reminders" }
+//     Players whose local time is 9am and who haven't played today's
+//     challenge get one reminder. Behind the daily_reminders flag.
+//   PLAYER (Authorization: their token):  { action: "nudge", friend_id }
+//     Nudge a friend who hasn't played today. One per friend per day,
+//     behind the nudges flag.
+//
+// iOS devices are reached through APNs directly (token-based auth, .p8 key);
+// Android devices through Firebase Cloud Messaging (HTTP v1, service account).
+// Either side is skipped, not an error, until its secrets are set:
+//   APNS_KEY (contents of the .p8), APNS_KEY_ID, APNS_TEAM_ID, APNS_BUNDLE_ID
+//   FCM_SERVICE_ACCOUNT (the service account JSON)
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+interface Device {
+  token: string;
+  platform: "ios" | "android";
+  apns_env: "sandbox" | "production" | null;
+}
+
+interface Message {
+  title: string;
+  body: string;
+  url: string; // in-app route to open on tap
+}
+
+// ------------------------------------------------------------ JWT helpers
+const b64url = (data: ArrayBuffer | Uint8Array | string) => {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data as ArrayBuffer);
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+function pemToDer(pem: string): ArrayBuffer {
+  const b64 = pem.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const raw = atob(b64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out.buffer;
+}
+
+async function signJwt(header: object, claims: object, key: CryptoKey, algorithm: AlgorithmIdentifier | EcdsaParams) {
+  const input = `${b64url(JSON.stringify(header))}.${b64url(JSON.stringify(claims))}`;
+  const sig = await crypto.subtle.sign(algorithm, key, new TextEncoder().encode(input));
+  return `${input}.${b64url(sig)}`;
+}
+
+// ------------------------------------------------------------ APNs (iOS)
+const APNS_HOSTS = { production: "https://api.push.apple.com", sandbox: "https://api.sandbox.push.apple.com" };
+let apnsJwt: { token: string; at: number } | null = null;
+
+function apnsConfigured() {
+  return !!(Deno.env.get("APNS_KEY") && Deno.env.get("APNS_KEY_ID") && Deno.env.get("APNS_TEAM_ID") && Deno.env.get("APNS_BUNDLE_ID"));
+}
+
+async function apnsToken(): Promise<string> {
+  // Apple wants the token refreshed at most every 20-60 minutes.
+  if (apnsJwt && Date.now() - apnsJwt.at < 40 * 60_000) return apnsJwt.token;
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    pemToDer(Deno.env.get("APNS_KEY")!),
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign"],
+  );
+  const token = await signJwt(
+    { alg: "ES256", kid: Deno.env.get("APNS_KEY_ID") },
+    { iss: Deno.env.get("APNS_TEAM_ID"), iat: Math.floor(Date.now() / 1000) },
+    key,
+    { name: "ECDSA", hash: "SHA-256" },
+  );
+  apnsJwt = { token, at: Date.now() };
+  return token;
+}
+
+/** Returns "sent" | "gone" (forget the token) | "failed"; may switch the token's APNs environment. */
+async function sendApns(admin: SupabaseClient, d: Device, m: Message): Promise<string> {
+  const first = d.apns_env ?? "production";
+  const order: ("production" | "sandbox")[] = first === "production" ? ["production", "sandbox"] : ["sandbox", "production"];
+  for (const env of order) {
+    const res = await fetch(`${APNS_HOSTS[env]}/3/device/${d.token}`, {
+      method: "POST",
+      headers: {
+        authorization: `bearer ${await apnsToken()}`,
+        "apns-topic": Deno.env.get("APNS_BUNDLE_ID")!,
+        "apns-push-type": "alert",
+        "apns-priority": "10",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ aps: { alert: { title: m.title, body: m.body }, sound: "default" }, url: m.url }),
+    });
+    if (res.ok) {
+      if (env !== first) await admin.rpc("forget_push_token", { p_token: d.token, p_apns_env: env });
+      return "sent";
+    }
+    const reason = ((await res.json().catch(() => ({}))) as { reason?: string }).reason ?? String(res.status);
+    if (res.status === 410 || reason === "Unregistered") {
+      await admin.rpc("forget_push_token", { p_token: d.token });
+      return "gone";
+    }
+    // A development build's token is rejected by production (and vice versa): try the other host.
+    if (reason === "BadDeviceToken" && env === order[0]) continue;
+    console.error(`APNs ${env} ${res.status} ${reason}`);
+    return "failed";
+  }
+  await admin.rpc("forget_push_token", { p_token: d.token });
+  return "gone";
+}
+
+// ------------------------------------------------------------ FCM (Android)
+let fcmAccess: { token: string; exp: number; project: string } | null = null;
+
+function fcmConfigured() {
+  return !!Deno.env.get("FCM_SERVICE_ACCOUNT");
+}
+
+async function fcmAuth(): Promise<{ token: string; project: string }> {
+  if (fcmAccess && Date.now() < fcmAccess.exp - 60_000) return fcmAccess;
+  const sa = JSON.parse(Deno.env.get("FCM_SERVICE_ACCOUNT")!) as {
+    client_email: string;
+    private_key: string;
+    project_id: string;
+  };
+  const key = await crypto.subtle.importKey(
+    "pkcs8",
+    pemToDer(sa.private_key),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const now = Math.floor(Date.now() / 1000);
+  const assertion = await signJwt(
+    { alg: "RS256", typ: "JWT" },
+    {
+      iss: sa.client_email,
+      scope: "https://www.googleapis.com/auth/firebase.messaging",
+      aud: "https://oauth2.googleapis.com/token",
+      iat: now,
+      exp: now + 3600,
+    },
+    key,
+    { name: "RSASSA-PKCS1-v1_5" },
+  );
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }),
+  });
+  if (!res.ok) throw new Error(`FCM auth failed: ${res.status}`);
+  const data = (await res.json()) as { access_token: string; expires_in: number };
+  fcmAccess = { token: data.access_token, exp: Date.now() + data.expires_in * 1000, project: sa.project_id };
+  return fcmAccess;
+}
+
+async function sendFcm(admin: SupabaseClient, d: Device, m: Message): Promise<string> {
+  const { token, project } = await fcmAuth();
+  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${project}/messages:send`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      message: {
+        token: d.token,
+        notification: { title: m.title, body: m.body },
+        data: { url: m.url },
+        android: { priority: "high" },
+      },
+    }),
+  });
+  if (res.ok) return "sent";
+  const text = await res.text();
+  if (res.status === 404 || text.includes("UNREGISTERED")) {
+    await admin.rpc("forget_push_token", { p_token: d.token });
+    return "gone";
+  }
+  console.error(`FCM ${res.status} ${text.slice(0, 300)}`);
+  return "failed";
+}
+
+// ------------------------------------------------------------ fan-out
+async function sendAll(admin: SupabaseClient, devices: Device[], m: Message) {
+  const tally: Record<string, number> = { sent: 0, gone: 0, failed: 0, skipped: 0 };
+  await Promise.all(
+    devices.map(async (d) => {
+      try {
+        let r = "skipped";
+        if (d.platform === "ios" && apnsConfigured()) r = await sendApns(admin, d, m);
+        if (d.platform === "android" && fcmConfigured()) r = await sendFcm(admin, d, m);
+        tally[r]++;
+      } catch (err) {
+        console.error("push failed:", err);
+        tally.failed++;
+      }
+    }),
+  );
+  return tally;
+}
+
+// ------------------------------------------------------------ handler
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  const url = Deno.env.get("SUPABASE_URL")!;
+  const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const body = (await req.json().catch(() => ({}))) as { action?: string; friend_id?: string };
+
+  // ---- hourly reminders (pg_cron)
+  const sentSecret = req.headers.get("x-cron-secret");
+  if (sentSecret) {
+    const cronSecret = Deno.env.get("CRON_SECRET");
+    if (!cronSecret || sentSecret !== cronSecret) return json({ error: "Bad cron secret" }, 401);
+    if (body.action !== "daily_reminders") return json({ error: "Unknown cron action" }, 400);
+
+    const { data, error } = await admin.rpc("claim_daily_reminders", { p_hour: 9 });
+    if (error) {
+      console.error("claim_daily_reminders failed:", error);
+      return json({ error: "Couldn't load reminders" }, 500);
+    }
+    const rows = (data ?? []) as (Device & { user_id: string; friends_played: number })[];
+    // Same text for every device of a player; group so each player gets one message.
+    const byText = new Map<string, Device[]>();
+    for (const r of rows) {
+      const text = r.friends_played > 0
+        ? `${r.friends_played} ${r.friends_played === 1 ? "friend has" : "friends have"} played. Can you beat them?`
+        : "Same letters for everyone. One run, 60 seconds.";
+      byText.set(text, [...(byText.get(text) ?? []), r]);
+    }
+    const totals: Record<string, number> = { sent: 0, gone: 0, failed: 0, skipped: 0 };
+    for (const [text, devices] of byText) {
+      const t = await sendAll(admin, devices, { title: "Today's Zaggle is live ⚡", body: text, url: "/daily" });
+      for (const k of Object.keys(totals)) totals[k] += t[k];
+    }
+    console.log("daily reminders:", JSON.stringify({ players: new Set(rows.map((r) => r.user_id)).size, ...totals }));
+    return json({ players: new Set(rows.map((r) => r.user_id)).size, ...totals });
+  }
+
+  // ---- nudge (signed-in player)
+  const authHeader = req.headers.get("Authorization");
+  if (!authHeader) return json({ error: "Not signed in" }, 401);
+  const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: authHeader } },
+  });
+  const { data: { user } } = await asUser.auth.getUser();
+  if (!user) return json({ error: "Not signed in" }, 401);
+
+  if (body.action !== "nudge" || !body.friend_id) return json({ error: "Unknown action" }, 400);
+  const { data: claim, error } = await admin.rpc("claim_nudge", { p_from: user.id, p_to: body.friend_id });
+  if (error) {
+    console.error("claim_nudge failed:", error);
+    return json({ error: "Couldn't nudge" }, 500);
+  }
+  const c = claim as { result: string; from_name?: string; tokens?: Device[] };
+  if (c.result !== "ok") return json({ result: c.result });
+
+  const tally = await sendAll(admin, c.tokens ?? [], {
+    title: `${c.from_name ?? "A friend"} nudged you 👀`,
+    body: "Today's Zaggle is waiting. Can you beat their score?",
+    url: "/daily",
+  });
+  // The nudge counts even if their phone can't be reached; the app shows it as sent.
+  return json({ result: "ok", ...tally });
+});

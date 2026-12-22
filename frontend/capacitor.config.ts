@@ -19,6 +19,10 @@ const config: CapacitorConfig = {
     allowMixedContent: local,
   },
   server: local ? { cleartext: true } : undefined,
+  plugins: {
+    // Show reminders and nudges even while the app is open.
+    PushNotifications: { presentationOptions: ["badge", "sound", "alert"] },
+  },
 };
 
 export default config;

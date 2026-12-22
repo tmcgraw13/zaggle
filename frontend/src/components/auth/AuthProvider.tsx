@@ -5,6 +5,7 @@ import type { Session } from "@supabase/supabase-js";
 import { getSupabase, supabaseConfigured } from "@/lib/supabase";
 import type { IconType } from "@/utils/randomIcon";
 import { logDailyOpen } from "@/lib/events";
+import { forgetThisDevice, resumePush } from "@/lib/push";
 
 export interface Profile {
   id: string;
@@ -50,6 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     logDailyOpen();
+    resumePush().catch(() => {});
     getSupabase()
       .rpc("is_admin")
       .then(({ data }) => setIsAdmin(data === true));
@@ -128,6 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    await forgetThisDevice().catch(() => {});
     await getSupabase().auth.signOut();
     setSession(null);
     setProfile(null);
