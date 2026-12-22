@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Logo from "./Logo";
 import AccountButton from "./AccountButton";
+import NavLinks from "./social/NavLinks";
 
 const Navbar: React.FC = () => {
   return (
@@ -8,7 +9,10 @@ const Navbar: React.FC = () => {
       <Link href="/" className="flex items-center active:scale-95 transition" aria-label="Zaggle home">
         <Logo size="sm" />
       </Link>
-      <AccountButton />
+      <div className="flex items-center gap-2">
+        <NavLinks />
+        <AccountButton />
+      </div>
     </nav>
   );
 };

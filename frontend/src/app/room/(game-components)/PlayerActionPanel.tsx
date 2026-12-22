@@ -1,14 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { FiShuffle, FiVolume2, FiVolumeX, FiList, FiX } from "react-icons/fi";
 import Sheet from "@/components/Sheet";
-import { playWord, getWordCount, shuffleHand } from "@/services/apiService";
+import { roomEngine, type GameEngine } from "./engines";
 import { Player } from "@/models/player";
 import CountdownTimer from "@/components/CountdownTimer";
 import PixiTileRack, { PixiTileRackRef } from "./PixiTileRack";
 import { calculatePoints, formatPoints } from "@/utils/scoring";
-import socket from "@/utils/socket";
 import { sfx, isMuted, setMuted } from "@/services/soundService";
 import { buzz } from "@/lib/haptics";
 
@@ -42,13 +41,20 @@ interface PlayerActionPanelProps {
   player: Player;
   gameCode: string;
   startTime: string;
+  /** Defaults to the live room (game server + Socket.IO). */
+  engine?: GameEngine;
+  /** Text under "Time!" when the clock runs out. */
+  timeUpNote?: string;
 }
 
 const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   player,
   gameCode,
   startTime,
+  engine,
+  timeUpNote = "Tallying scores…",
 }) => {
+  const eng = useMemo(() => engine ?? roomEngine(gameCode), [engine, gameCode]);
   const [submittedInputs, setSubmittedInputs] = useState<string[]>(
     player.word_history
   );
@@ -126,9 +132,8 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
     if (hasEndedGame.current) return;
     hasEndedGame.current = true;
     setIsTimeUp(true);
-    console.log("Time's up! Ending game...");
-    socket.emit("end_game", gameCode);
-  }, [gameCode]);
+    eng.timeUp();
+  }, [eng]);
 
   // Reset game state when startTime changes (new game)
   useEffect(() => {
@@ -173,18 +178,19 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
       const difficultyBonus = wordCount !== null ? getDifficultyBonus(wordCount) : 0;
 
       try {
-        const result = await playWord(word.toLowerCase(), current_player, gameCode, difficultyBonus);
+        const result = await eng.play(word.toLowerCase(), current_player, difficultyBonus);
 
         if (result.message === "Valid word") {
           const basePoints: number = result.base_points ?? calculatePoints(word);
-          const totalPoints: number = result.points ?? basePoints + difficultyBonus;
+          const toughBonus: number = result.difficulty_bonus ?? difficultyBonus;
+          const totalPoints: number = result.points ?? basePoints + toughBonus;
           const newCombo: number = result.combo ?? 1;
           const windowMs = (result.combo_window ?? 8) * 1000;
           const isSeven = word.length >= 7;
 
           const parts = [`+${formatPoints(totalPoints)}`];
           if (newCombo >= 2) parts.push(`x${result.multiplier} combo`);
-          if (difficultyBonus > 0) parts.push(`+${difficultyBonus} tough hand`);
+          if (toughBonus > 0) parts.push(`+${toughBonus} tough hand`);
           setMessage(parts.join(" · "));
 
           // Combo bookkeeping (server is authoritative on the multiplier)
@@ -219,8 +225,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
           // Clear the tile rack
           tileRackRef.current?.clearWord();
 
-          // Notify other players of score update
-          socket.emit("score_update", { gameCode });
+          eng.changed?.();
         } else {
           setMessage(combo >= 2 ? `${result.message} — combo lost!` : result.message);
           if (combo >= 2) sfx.comboLost();
@@ -243,7 +248,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
         setIsSubmitting(false);
       }
     },
-    [current_player, gameCode, isSubmitting, isTimeUp, wordCount, combo, addPopup, triggerFlash]
+    [current_player, eng, isSubmitting, isTimeUp, wordCount, combo, addPopup, triggerFlash]
   );
 
   // Handle word change (for real-time feedback)
@@ -269,7 +274,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
 
     setIsShuffling(true);
     try {
-      const result = await shuffleHand(gameCode, current_player.username, withPenalty);
+      const result = await eng.shuffle(current_player, withPenalty);
       if (result.player) {
         setPlayer(result.player);
 
@@ -283,8 +288,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
         // Clear the tile rack
         tileRackRef.current?.clearWord();
 
-        // Notify other players of score update
-        socket.emit("score_update", { gameCode });
+        eng.changed?.();
       }
     } catch (err) {
       console.error("Failed to shuffle hand:", err);
@@ -293,7 +297,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
       setIsShuffling(false);
       isAutoShuffling.current = false;
     }
-  }, [gameCode, current_player.username, isShuffling, isTimeUp]);
+  }, [eng, current_player, isShuffling, isTimeUp]);
 
   // Fetch word count when hand changes and auto-shuffle if no words possible
   useEffect(() => {
@@ -307,9 +311,8 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
       if (isAutoShuffling.current) return;
 
       try {
-        const result = await getWordCount(current_player.hand);
+        const result = await eng.wordCount(current_player.hand);
         setWordCount(result.count);
-        console.log(`Word count for hand: ${result.count}`, result.sample_words);
 
         // Auto-shuffle if no words possible (no penalty)
         if (result.count === 0 && !isTimeUp && !isShuffling) {
@@ -324,7 +327,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
     };
 
     fetchWordCount();
-  }, [current_player.hand, isTimeUp, isShuffling, performShuffle]);
+  }, [current_player.hand, isTimeUp, isShuffling, performShuffle, eng]);
 
   // Handle manual shuffle button click (free if <= 15 words, otherwise penalty)
   const handleShuffle = useCallback(async () => {
@@ -496,7 +499,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
         <div className="absolute inset-0 bg-ink/80 backdrop-blur-sm flex items-center justify-center z-30">
           <div className="text-center animate-pop-in">
             <p className="text-5xl font-black mb-2">Time!</p>
-            <p className="text-white/50 font-semibold">Tallying scores…</p>
+            <p className="text-white/50 font-semibold">{timeUpNote}</p>
           </div>
         </div>
       )}

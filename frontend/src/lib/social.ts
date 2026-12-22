@@ -1,0 +1,149 @@
+// Friends, daily challenge runs and leaderboards (Supabase RPCs + the
+// daily-play Edge Function). Phone numbers are only ever sent to
+// friend_request_by_phone, which never sends anything back about them.
+import { getSupabase } from "./supabase";
+import type { IconType } from "@/utils/randomIcon";
+
+async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
+  const { data, error } = await getSupabase().rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data as T;
+}
+
+// ------------------------------------------------------------ friends
+export interface Friend {
+  user_id: string;
+  display_name: string;
+  username: string | null;
+  icon: IconType;
+  today_score: number;
+  played_today: boolean;
+  week_score: number;
+  streak: number;
+}
+
+export interface FriendRequest {
+  id: string;
+  direction: "incoming" | "outgoing";
+  user_id: string;
+  display_name: string;
+  username: string | null;
+  icon: IconType;
+  created_at: string;
+}
+
+export type RequestResult = "sent" | "accepted" | "already_friends" | "self" | "not_found";
+
+export const listFriends = () => rpc<Friend[]>("my_friends");
+export const listFriendRequests = () => rpc<FriendRequest[]>("my_friend_requests");
+export const requestByUsername = (username: string) =>
+  rpc<RequestResult>("friend_request_by_username", { p_username: username });
+export const requestByPhone = (phone: string) => rpc<RequestResult>("friend_request_by_phone", { p_phone: phone });
+export const respondToRequest = (id: string, accept: boolean) =>
+  rpc<string>("respond_friend_request", { p_id: id, p_accept: accept });
+export const cancelRequest = (id: string) => rpc<void>("cancel_friend_request", { p_id: id });
+export const removeFriend = (userId: string) => rpc<void>("remove_friend", { p_user: userId });
+
+// ------------------------------------------------------------ leaderboards
+export type LeaderboardScope = "today" | "week" | "friends" | "friends_today";
+
+export interface LeaderRow {
+  rank: number;
+  user_id: string;
+  display_name: string;
+  username: string | null;
+  icon: IconType;
+  score: number;
+  today_score: number;
+  played_today: boolean;
+  is_me: boolean;
+}
+
+export const leaderboard = (scope: LeaderboardScope) => rpc<LeaderRow[]>("leaderboard", { p_scope: scope });
+
+// ------------------------------------------------------------ daily challenge
+export interface DailyStatus {
+  day: string;
+  available: boolean;
+  played: boolean;
+  in_progress: boolean;
+  score: number | null;
+  words: { word: string; points: number }[];
+  best_word: string | null;
+  max_combo: number | null;
+  rank: number | null;
+  players: number;
+  streak: number;
+}
+
+export const dailyStatus = () => rpc<DailyStatus>("daily_status");
+
+/** State of a run as returned by every daily-play action. */
+export interface DailyRun {
+  run_id: string;
+  challenge_date: string;
+  started_at: string;
+  deadline: string;
+  run_seconds: number;
+  server_now: string;
+  finished: boolean;
+  hand: string[];
+  score: number;
+  combo: number;
+  max_combo: number;
+  words: { word: string; points: number }[];
+  word_count: number;
+  combo_window: number;
+  // play / shuffle extras
+  message?: string;
+  valid?: boolean;
+  base_points?: number;
+  combo_bonus?: number;
+  difficulty_bonus?: number;
+  points?: number;
+  multiplier?: number;
+  penalty_applied?: boolean;
+  penalty_amount?: number;
+  error?: string;
+}
+
+export async function dailyPlay(body: { action: "start" | "play" | "shuffle"; run_id?: string; word?: string }) {
+  const { data, error } = await getSupabase().functions.invoke("daily-play", { body });
+  if (error) {
+    // Non-2xx responses still carry the run state (e.g. 409 "Time's up").
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === "function") {
+      try {
+        const payload = (await ctx.json()) as DailyRun;
+        if (payload.run_id || payload.error) return payload;
+      } catch {
+        /* fall through */
+      }
+    }
+    throw new Error(error.message);
+  }
+  return data as DailyRun;
+}
+
+/** Next 4am drop in the challenge time zone, as a Date. */
+export function nextDropAt(now = new Date()): Date {
+  const tz = process.env.NEXT_PUBLIC_CHALLENGE_TZ || "America/New_York";
+  const hour = Number(process.env.NEXT_PUBLIC_CHALLENGE_DROP_HOUR || 4);
+  // Minutes since local midnight in the challenge zone.
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value])
+  );
+  const secsNow = Number(parts.hour) * 3600 + Number(parts.minute) * 60 + Number(parts.second);
+  let wait = hour * 3600 - secsNow;
+  if (wait <= 0) wait += 86_400;
+  return new Date(now.getTime() + wait * 1000);
+}
+
+export function formatCountdown(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
+}

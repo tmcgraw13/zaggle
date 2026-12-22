@@ -330,6 +330,11 @@ Deno.serve(async (req) => {
     if (!cronSecret || sentSecret !== cronSecret) return json({ error: "Bad cron secret" }, 401);
     if (body.action !== "drop") return json({ error: "Cron can only drop" }, 400);
 
+    // Close out finished days and weeks first (idempotent, no AI involved).
+    const { data: winners, error: winnersError } = await admin.rpc("record_winners");
+    if (winnersError) console.error("record_winners failed:", winnersError);
+    else console.log("record_winners:", JSON.stringify(winners));
+
     const date = challengeDay(0);
     const { data: existing } = await admin
       .from("daily_challenges").select("challenge_date, status").eq("challenge_date", date).maybeSingle();

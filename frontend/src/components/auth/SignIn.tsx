@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { FiArrowLeft } from "react-icons/fi";
-import { useAuth } from "./AuthProvider";
+import { useAuth, normalizeUsername, USERNAME_RE } from "./AuthProvider";
 import CharacterPicker from "@/components/CharacterPicker";
 import { getRandomIcon, IconType } from "@/utils/randomIcon";
 import { formatAsTyped, prettyPhone, toE164 } from "@/lib/phone";
@@ -180,21 +180,26 @@ function PhoneSteps({ subtitle }: { subtitle?: string }) {
 }
 
 function ProfileStep() {
-  const { saveProfile } = useAuth();
-  const [name, setName] = useState("");
-  const [icon, setIcon] = useState<IconType>(() => getRandomIcon());
+  const { saveProfile, profile } = useAuth();
+  const returning = !!profile; // signed up before usernames existed
+  const [name, setName] = useState(profile?.display_name ?? "");
+  const [username, setUsername] = useState("");
+  const [icon, setIcon] = useState<IconType>(() => profile?.icon ?? getRandomIcon());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const handle = normalizeUsername(username);
+  const handleOk = USERNAME_RE.test(handle);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || busy) return;
+    if (!name.trim() || !handleOk || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await saveProfile(name, icon);
-    } catch {
-      setError("Couldn't save that. Try again.");
+      await saveProfile(name, icon, handle);
+    } catch (err) {
+      setError(err instanceof Error && err.message.includes("taken") ? err.message : "Couldn't save that. Try again.");
       setBusy(false);
     }
   };
@@ -202,8 +207,12 @@ function ProfileStep() {
   return (
     <form onSubmit={submit} className="w-full flex flex-col gap-6 animate-fade-up">
       <div>
-        <h2 className="text-2xl font-black">You&apos;re in! Who are you?</h2>
-        <p className="text-white/50 text-sm mt-1">Friends will see this name and character.</p>
+        <h2 className="text-2xl font-black">{returning ? "Pick a username" : "You're in! Who are you?"}</h2>
+        <p className="text-white/50 text-sm mt-1">
+          {returning
+            ? "Friends find you by your username. Your phone number stays private."
+            : "Friends see your name and character, and find you by your username."}
+        </p>
       </div>
       <div>
         <label className="label" htmlFor="display-name">Name</label>
@@ -215,16 +224,40 @@ function ProfileStep() {
           value={name}
           onChange={(e) => setName(e.target.value)}
           maxLength={12}
-          autoFocus
+          autoFocus={!returning}
           autoComplete="nickname"
         />
       </div>
       <div>
-        <span className="label">Character</span>
-        <CharacterPicker value={icon} onChange={setIcon} />
+        <label className="label" htmlFor="username">Username</label>
+        <div className="relative">
+          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white/40 font-bold">@</span>
+          <input
+            id="username"
+            type="text"
+            className="field !pl-9"
+            placeholder="speller99"
+            value={username}
+            onChange={(e) => setUsername(e.target.value.replace(/\s/g, ""))}
+            maxLength={16}
+            autoFocus={returning}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+        </div>
+        <p className={`text-xs mt-1.5 ${username && !handleOk ? "text-amber-300" : "text-white/35"}`}>
+          3–15 letters, numbers or _
+        </p>
       </div>
+      {!returning && (
+        <div>
+          <span className="label">Character</span>
+          <CharacterPicker value={icon} onChange={setIcon} />
+        </div>
+      )}
       {error && <p className="text-rose-400 text-sm font-semibold -mt-2">{error}</p>}
-      <button type="submit" disabled={!name.trim() || busy} className="btn-zap w-full text-lg">
+      <button type="submit" disabled={!name.trim() || !handleOk || busy} className="btn-zap w-full text-lg">
         {busy ? "Saving…" : "Let's play"}
       </button>
     </form>

@@ -117,6 +117,13 @@ export default function AdminPage() {
   return <AdminDashboard />;
 }
 
+interface DailyStat {
+  challenge_date: string;
+  players: number;
+  avg_score: number;
+  top_score: number;
+}
+
 function Centered({ children }: { children: React.ReactNode }) {
   return <div className="h-full flex flex-col items-center justify-center text-white/60 px-6 text-center">{children}</div>;
 }
@@ -125,6 +132,7 @@ function AdminDashboard() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [flags, setFlags] = useState<Flag[]>([]);
   const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const [dailyStats, setDailyStats] = useState<DailyStat[]>([]);
   const [keys, setKeys] = useState<AiKey[]>([]);
   const [features, setFeatures] = useState<AiFeature[]>([]);
   const [keyUsage, setKeyUsage] = useState<Record<string, { calls: number; cost: number }>>({});
@@ -135,22 +143,20 @@ function AdminDashboard() {
     setLoading(true);
     setError(null);
     const supabase = getSupabase();
-    const [dash, fl, ch, ks, fs, ku] = await Promise.all([
+    const [dash, fl, ch, ks, fs, ku, ds] = await Promise.all([
       supabase.rpc("admin_dashboard", { days: 30 }),
       supabase.from("feature_flags").select("key, enabled, description, updated_at").order("key"),
-      supabase
-        .from("daily_challenges")
-        .select("challenge_date, letters, status, ai_review, reviewed_by")
-        .gte("challenge_date", isoDay(-1))
-        .order("challenge_date"),
+      // Letters are hidden from players at the column level; admins read them here.
+      supabase.rpc("admin_challenges", { p_since: isoDay(-1) }),
       supabase
         .from("ai_keys")
         .select("id, label, key_hint, enabled, last_checked_at, last_check_ok, last_check_note, created_at")
         .order("created_at"),
       supabase.from("ai_features").select("feature, label, description, enabled, key_id, model").order("feature", { ascending: false }),
       supabase.rpc("admin_ai_key_usage"),
+      supabase.rpc("admin_daily_stats", { days: 14 }),
     ]);
-    const firstError = [dash, fl, ch, ks, fs, ku].find((r) => r.error)?.error;
+    const firstError = [dash, fl, ch, ks, fs, ku, ds].find((r) => r.error)?.error;
     if (firstError) setError(firstError.message);
     setKeys((ks.data as AiKey[]) ?? []);
     setFeatures((fs.data as AiFeature[]) ?? []);
@@ -165,6 +171,7 @@ function AdminDashboard() {
     setData(dash.data as Dashboard);
     setFlags((fl.data as Flag[]) ?? []);
     setChallenges((ch.data as Challenge[]) ?? []);
+    setDailyStats((ds.data as DailyStat[]) ?? []);
     setLoading(false);
   }, []);
 
@@ -215,6 +222,22 @@ function AdminDashboard() {
                 </ul>
               </div>
             )}
+          </section>
+        )}
+
+        {/* Daily challenge participation */}
+        {dailyStats.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="label">Daily challenge players</h2>
+            <div className="grid grid-cols-3 gap-2">
+              <Tile value={dailyStats[dailyStats.length - 1].players} label="Played today" />
+              <Tile value={dailyStats[dailyStats.length - 1].avg_score} label="Avg score today" />
+              <Tile value={dailyStats[dailyStats.length - 1].top_score} label="Top score today" />
+            </div>
+            <BarChart
+              title="Players per challenge"
+              data={dailyStats.map((d) => ({ label: d.challenge_date, value: d.players }))}
+            />
           </section>
         )}
 

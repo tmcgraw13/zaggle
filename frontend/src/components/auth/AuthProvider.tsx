@@ -9,13 +9,14 @@ import { logDailyOpen } from "@/lib/events";
 export interface Profile {
   id: string;
   display_name: string;
+  username: string | null;
   icon: IconType;
 }
 
 /**
  * loading        - restoring a saved session
  * signed-out     - needs phone sign-in
- * needs-profile  - signed in, hasn't picked a name/character yet
+ * needs-profile  - signed in, hasn't picked a name/character/username yet
  * ready          - good to play
  * unconfigured   - Supabase env vars missing (dev setup problem)
  */
@@ -28,7 +29,7 @@ interface AuthContextValue {
   isAdmin: boolean;
   sendCode: (phoneE164: string) => Promise<void>;
   verifyCode: (phoneE164: string, code: string) => Promise<void>;
-  saveProfile: (displayName: string, icon: IconType) => Promise<Profile>;
+  saveProfile: (displayName: string, icon: IconType, username?: string) => Promise<Profile>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
 }
@@ -62,12 +63,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     const { data, error } = await getSupabase()
       .from("profiles")
-      .select("id, display_name, icon")
+      .select("id, display_name, username, icon")
       .eq("id", s.user.id)
       .maybeSingle();
     if (error) console.error("Failed to load profile:", error);
     setProfile((data as Profile) ?? null);
-    setStatus(data ? "ready" : "needs-profile");
+    // Players from before usernames existed pick one on their next visit.
+    setStatus(data?.username ? "ready" : "needs-profile");
   }, []);
 
   useEffect(() => {
@@ -105,17 +107,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const saveProfile = useCallback(
-    async (displayName: string, icon: IconType) => {
+    async (displayName: string, icon: IconType, username?: string) => {
       if (!session) throw new Error("Not signed in");
-      const row = { id: session.user.id, display_name: displayName.trim(), icon };
+      const row: Record<string, string> = { id: session.user.id, display_name: displayName.trim(), icon };
+      if (username !== undefined) row.username = normalizeUsername(username);
       const { data, error } = await getSupabase()
         .from("profiles")
         .upsert(row)
-        .select("id, display_name, icon")
+        .select("id, display_name, username, icon")
         .single();
-      if (error) throw error;
+      if (error) {
+        if (error.code === "23505") throw new Error("That username is taken.");
+        throw error;
+      }
       setProfile(data as Profile);
-      setStatus("ready");
+      setStatus((data as Profile).username ? "ready" : "needs-profile");
       return data as Profile;
     },
     [session]
@@ -145,6 +151,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+/** Usernames: lowercase letters, numbers and _, 3-15 characters. */
+export const USERNAME_RE = /^[a-z0-9_]{3,15}$/;
+export function normalizeUsername(raw: string): string {
+  return raw.trim().replace(/^@/, "").toLowerCase();
 }
 
 export function useAuth(): AuthContextValue {

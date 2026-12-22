@@ -347,11 +347,12 @@ db-push-prod:
 	echo "Pushing migrations to production..."; \
 	SUPABASE_DB_PASSWORD="$$db_pass" supabase db push
 
-# Both functions check the caller's token themselves, so the gateway check is off.
+# Each function checks the caller's token itself (or the cron secret), so the gateway check is off.
 functions-deploy:
 	supabase functions deploy delete-account --no-verify-jwt
 	supabase functions deploy daily-challenge --no-verify-jwt
 	supabase functions deploy ai-keys --no-verify-jwt
+	supabase functions deploy daily-play --no-verify-jwt
 	@echo "Done. Check secrets with: supabase secrets list"
 
 secrets-prod:

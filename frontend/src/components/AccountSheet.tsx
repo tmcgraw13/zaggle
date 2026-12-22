@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { FiBarChart2, FiLogOut, FiTrash2, FiX } from "react-icons/fi";
+import { FiBarChart2, FiLogOut, FiTrash2, FiUsers, FiX } from "react-icons/fi";
 import Sheet from "./Sheet";
 import CharacterPicker from "./CharacterPicker";
 import { useAuth } from "./auth/AuthProvider";
@@ -38,7 +38,10 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
     <Sheet onClose={onClose}>
       <div className="p-6 flex flex-col gap-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-black">Account</h2>
+          <div>
+            <h2 className="text-2xl font-black">Account</h2>
+            {profile.username && <p className="text-white/45 text-sm font-semibold">@{profile.username}</p>}
+          </div>
           <button className="icon-btn w-9 h-9" onClick={onClose} aria-label="Close">
             <FiX size={18} />
           </button>
@@ -68,6 +71,9 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
 
         <div className="border-t border-white/10 pt-5 space-y-3">
           {phone && <p className="text-white/40 text-sm text-center">Signed in as {phone}</p>}
+          <Link href="/friends" onClick={onClose} className="btn-ghost w-full">
+            <FiUsers size={16} /> Friends
+          </Link>
           {isAdmin && (
             <Link href="/admin" onClick={onClose} className="btn-grape w-full">
               <FiBarChart2 size={16} /> Admin dashboard

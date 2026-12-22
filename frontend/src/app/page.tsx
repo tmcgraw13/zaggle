@@ -7,6 +7,8 @@ import AccountButton from "@/components/AccountButton";
 import SignIn from "@/components/auth/SignIn";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { loadStats, PersonalStats } from "@/utils/personalStats";
+import DailyCard from "@/components/social/DailyCard";
+import NavLinks from "@/components/social/NavLinks";
 
 export default function GameDashboard() {
   const { status, profile } = useAuth();
@@ -20,7 +22,8 @@ export default function GameDashboard() {
   return (
     <div className="h-full overflow-y-auto no-scrollbar relative">
       {status === "ready" && (
-        <div className="absolute top-3 right-4 z-10">
+        <div className="absolute top-3 right-4 z-10 flex items-center gap-2">
+          <NavLinks />
           <AccountButton />
         </div>
       )}
@@ -37,6 +40,7 @@ export default function GameDashboard() {
             </p>
 
             <div className="w-full max-w-xs mt-10 space-y-3 animate-fade-up" style={{ animationDelay: "550ms" }}>
+              <DailyCard />
               <CreateGame />
               <JoinGame />
             </div>
