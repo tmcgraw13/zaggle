@@ -120,6 +120,11 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
             </div>
           )}
           {error && <p className="text-rose-400 text-sm text-center">{error}</p>}
+          <p className="text-center text-[11px] text-white/35 space-x-3 pt-1">
+            <Link href="/terms" onClick={onClose}>Terms</Link>
+            <Link href="/privacy" onClick={onClose}>Privacy</Link>
+            <Link href="/support" onClick={onClose}>Support</Link>
+          </p>
         </div>
       </div>
     </Sheet>

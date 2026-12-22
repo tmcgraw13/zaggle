@@ -290,9 +290,16 @@ ios-prod: app-prod
 	$(NPX) cap open ios
 
 IOS_ARCHIVE := $(FRONTEND)/build/Zaggle.xcarchive
+# Every upload to App Store Connect needs a higher build number, so it's the
+# build time (yyyymmddHHMM). VERSION is what players see; bump it per release:
+#   make ios-archive VERSION=1.1
+VERSION ?= 1.0
+BUILD_NUMBER ?= $(shell date +%Y%m%d%H%M)
 ios-archive: app-prod
+	@rm -rf $(IOS_ARCHIVE)
 	cd $(FRONTEND)/ios/App && xcodebuild -project App.xcodeproj -scheme App -configuration Release \
 		-destination 'generic/platform=iOS' -archivePath ../../build/Zaggle.xcarchive \
+		MARKETING_VERSION=$(VERSION) CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) \
 		-allowProvisioningUpdates archive
 	@echo "Archive: $(IOS_ARCHIVE)  →  run 'make verify-ios', then upload from Xcode Organizer"
 
@@ -321,6 +328,18 @@ verify-ios:
 	if grep -rqs "127.0.0.1:55321\|10.0.2.2" "$$app_path/public"; then \
 		echo "  REJECT  bundle contains a local Supabase URL - rebuild with 'make ios-archive'"; fail=1; \
 	else echo "  ok      no local URLs in the bundled web app"; fi; \
+	if [ -f "$$app_path/PrivacyInfo.xcprivacy" ]; then echo "  ok      privacy manifest included"; \
+	else echo "  REJECT  PrivacyInfo.xcprivacy missing from the app"; fail=1; fi; \
+	cap=$$(/usr/libexec/PlistBuddy -c "Print :UIRequiredDeviceCapabilities:0" "$$plist" 2>/dev/null); \
+	if [ "$$cap" = "arm64" ]; then echo "  ok      requires arm64"; \
+	else echo "  REJECT  UIRequiredDeviceCapabilities should be arm64 (is: $$cap)"; fail=1; fi; \
+	ver=$$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$$plist" 2>/dev/null); \
+	build=$$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$$plist" 2>/dev/null); \
+	echo "  info    version $$ver (build $$build)"; \
+	for p in terms privacy support; do \
+		if [ -e "$$app_path/public/$$p.html" ] || [ -e "$$app_path/public/$$p/index.html" ]; then echo "  ok      /$$p page bundled"; \
+		else echo "  REJECT  /$$p page missing from the bundle"; fail=1; fi; \
+	done; \
 	echo ""; \
 	if [ "$$fail" = "1" ]; then echo "FAILED - do not upload."; exit 1; fi; \
 	echo "Preflight passed."

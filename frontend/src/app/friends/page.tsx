@@ -2,18 +2,21 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { FiCheck, FiShare2, FiUserPlus, FiX } from "react-icons/fi";
+import { FiCheck, FiMoreHorizontal, FiShare2, FiUserPlus, FiX } from "react-icons/fi";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import SignIn from "@/components/auth/SignIn";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { FRIENDS_CHANGED, useFriendRequests } from "@/components/social/useFriendRequests";
 import {
   cancelRequest,
+  listBlocks,
   listFriends,
   removeFriend,
   requestByPhone,
   requestByUsername,
   respondToRequest,
+  unblockPlayer,
+  type BlockedPlayer,
   type Friend,
   type RequestResult,
 } from "@/lib/social";
@@ -21,6 +24,7 @@ import { formatAsTyped } from "@/lib/phone";
 import { buzz } from "@/lib/haptics";
 import { useFlags } from "@/lib/flags";
 import NudgeButton from "@/components/social/NudgeButton";
+import PlayerActions, { type PlayerRef } from "@/components/social/PlayerActions";
 
 type Mode = "username" | "phone";
 
@@ -42,11 +46,15 @@ export default function FriendsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ text: string; good: boolean } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [blocks, setBlocks] = useState<BlockedPlayer[]>([]);
+  const [reportTarget, setReportTarget] = useState<PlayerRef | null>(null);
 
   const refresh = useCallback(async () => {
     if (status !== "ready") return;
     try {
-      setFriends(await listFriends());
+      const [f, b] = await Promise.all([listFriends(), listBlocks()]);
+      setFriends(f);
+      setBlocks(b);
     } catch {
       setFriends([]);
     }
@@ -260,23 +268,31 @@ export default function FriendsPage() {
                 <button
                   className="text-white/25 hover:text-white/60 px-1"
                   onClick={() => setConfirmRemove(confirmRemove === f.user_id ? null : f.user_id)}
-                  aria-label={`Remove ${f.display_name}`}
+                  aria-label={`Options for ${f.display_name}`}
                 >
-                  <FiX size={16} />
+                  <FiMoreHorizontal size={16} />
                 </button>
               </div>
               {confirmRemove === f.user_id && (
                 <div className="flex items-center justify-end gap-2 pt-2">
-                  <span className="text-xs text-white/50 mr-auto">Remove {f.display_name} from your friends?</span>
+                  <button
+                    className="text-xs font-semibold text-white/50 hover:text-white/80 mr-auto"
+                    onClick={() => {
+                      setConfirmRemove(null);
+                      setReportTarget(f);
+                    }}
+                  >
+                    Report or block
+                  </button>
                   <button className="btn-ghost py-1.5 px-3 text-xs" onClick={() => setConfirmRemove(null)}>
-                    Keep
+                    Cancel
                   </button>
                   <button
                     className="btn py-1.5 px-3 text-xs bg-rose-500 text-white"
                     disabled={!!busy}
                     onClick={() => act(f.user_id, () => removeFriend(f.user_id)).then(() => setConfirmRemove(null))}
                   >
-                    Remove
+                    Remove friend
                   </button>
                 </div>
               )}
@@ -309,6 +325,31 @@ export default function FriendsPage() {
           ))}
         </section>
       )}
+
+      {blocks.length > 0 && (
+        <section className="space-y-2">
+          <h2 className="label">Blocked</h2>
+          {blocks.map((b) => (
+            <div key={b.user_id} className="flex items-center gap-3 rounded-2xl px-3 py-2 bg-white/[0.03] border border-white/[0.05]">
+              <span className="w-8 h-8 flex-shrink-0 opacity-50">
+                <PlayerIcon icon={b.icon} />
+              </span>
+              <span className="flex-1 min-w-0 text-sm text-white/60 truncate">
+                {b.display_name} {b.username && <span className="text-white/35">@{b.username}</span>}
+              </span>
+              <button
+                className="text-xs font-semibold text-white/40 hover:text-white/70"
+                disabled={!!busy}
+                onClick={() => act(b.user_id, () => unblockPlayer(b.user_id))}
+              >
+                Unblock
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {reportTarget && <PlayerActions player={reportTarget} onClose={() => setReportTarget(null)} onChanged={refresh} />}
     </div>
   );
 }

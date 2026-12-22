@@ -253,6 +253,9 @@ Deno.serve(async (req) => {
         .from("daily_runs").select("*").eq("user_id", user.id).eq("challenge_date", day).maybeSingle();
       if (existing) return json(publicRun(existing as Run));
 
+      const { data: banned } = await admin.rpc("is_banned", { p_user: user.id });
+      if (banned) return json({ error: "This account can't play the daily challenge." }, 403);
+
       const { data: profile } = await admin.from("profiles").select("id").eq("id", user.id).maybeSingle();
       if (!profile) return json({ error: "Pick a name first" }, 400);
 

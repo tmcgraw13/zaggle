@@ -52,6 +52,14 @@ the migration is broken: fix it.
 - Sign-in is phone number + SMS code only (Supabase Auth). The phone number
   stays in `auth.users`; never copy it into public tables or show it to other players.
 - Account deletion (required by Apple and Google) is the `delete-account` Edge Function.
+- Player names are moderated (App Store guideline 1.2): a trigger checks
+  `display_name` and `username` against `public.blocked_name_terms`; players can
+  report and block (`report_player`, `block_player`); admins act on reports with
+  `admin_moderate`. New lists of players must hide `public._hidden_from(me, user)`
+  rows (banned or blocked), as `leaderboard()` does.
+- Legal pages live in the app at `/terms`, `/privacy`, `/support`. Update
+  `/privacy`, `PrivacyInfo.xcprivacy` and `docs/APP_STORE.md` together when you
+  start collecting something new.
 
 ## AI (Claude and OpenAI)
 - Every AI call goes through an Edge Function, never the app, and is logged

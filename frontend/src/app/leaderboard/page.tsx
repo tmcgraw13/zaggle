@@ -94,6 +94,7 @@ function Leaderboards() {
       ) : (
         <LeaderList
           rows={rows}
+          onChanged={load}
           secondary={tab === "friends" ? (r) => (r.played_today ? `Today: ${r.today_score}` : "Not played today") : undefined}
           empty={tab === "today" ? "No scores yet today. Be the first!" : "No scores yet this week."}
         />

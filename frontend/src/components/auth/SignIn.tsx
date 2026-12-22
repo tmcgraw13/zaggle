@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { FiArrowLeft } from "react-icons/fi";
 import { useAuth, normalizeUsername, USERNAME_RE } from "./AuthProvider";
 import CharacterPicker from "@/components/CharacterPicker";
@@ -173,7 +174,9 @@ function PhoneSteps({ subtitle }: { subtitle?: string }) {
       </button>
       <p className="text-white/30 text-[11px] text-center mt-4 leading-relaxed">
         We&apos;ll text a one-time code to sign you in. Message and data rates may apply. Your number is
-        never shown to other players.
+        never shown to other players. By continuing you agree to the{" "}
+        <Link href="/terms" className="underline">Terms</Link> and{" "}
+        <Link href="/privacy" className="underline">Privacy Policy</Link>.
       </p>
     </form>
   );

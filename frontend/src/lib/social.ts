@@ -45,6 +45,21 @@ export const respondToRequest = (id: string, accept: boolean) =>
 export const cancelRequest = (id: string) => rpc<void>("cancel_friend_request", { p_id: id });
 export const removeFriend = (userId: string) => rpc<void>("remove_friend", { p_user: userId });
 
+// ------------------------------------------------------------ report / block
+export type ReportReason = "offensive_name" | "cheating" | "harassment" | "other";
+export interface BlockedPlayer {
+  user_id: string;
+  display_name: string;
+  username: string | null;
+  icon: IconType;
+  created_at: string;
+}
+export const blockPlayer = (userId: string) => rpc<void>("block_player", { p_user: userId });
+export const unblockPlayer = (userId: string) => rpc<void>("unblock_player", { p_user: userId });
+export const listBlocks = () => rpc<BlockedPlayer[]>("my_blocks");
+export const reportPlayer = (userId: string, reason: ReportReason, details: string, block: boolean) =>
+  rpc<void>("report_player", { p_user: userId, p_reason: reason, p_details: details || null, p_block: block });
+
 // ------------------------------------------------------------ leaderboards
 export type LeaderboardScope = "today" | "week" | "friends" | "friends_today";
 

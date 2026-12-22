@@ -1,5 +1,7 @@
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
+import { useState } from "react";
 import type { LeaderRow } from "@/lib/social";
+import PlayerActions from "./PlayerActions";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
@@ -14,6 +16,7 @@ export default function LeaderList({
   secondary,
   pendingAction,
   empty = "Nobody here yet.",
+  onChanged,
 }: {
   rows: LeaderRow[];
   unit?: string;
@@ -22,10 +25,16 @@ export default function LeaderList({
   /** Shown instead of pendingLabel on rows of players who haven't played (e.g. a nudge button). */
   pendingAction?: (row: LeaderRow) => React.ReactNode;
   empty?: string;
+  /** Called after the player blocks someone from this list. */
+  onChanged?: () => void;
 }) {
+  // Tapping another player opens report / block.
+  const [selected, setSelected] = useState<LeaderRow | null>(null);
   if (rows.length === 0) return <p className="text-white/40 text-center py-10 font-semibold">{empty}</p>;
 
   return (
+    <>
+    {selected && <PlayerActions player={selected} onClose={() => setSelected(null)} onChanged={onChanged} />}
     <ol className="space-y-2">
       {rows.map((r, i) => {
         const pending = pendingLabel && !r.played_today;
@@ -46,7 +55,14 @@ export default function LeaderList({
               <span className="w-9 h-9 flex-shrink-0">
                 <PlayerIcon icon={r.icon} />
               </span>
-              <span className="flex-1 min-w-0">
+              <span
+                className={`flex-1 min-w-0 ${r.is_me ? "" : "cursor-pointer"}`}
+                role={r.is_me ? undefined : "button"}
+                tabIndex={r.is_me ? undefined : 0}
+                aria-label={r.is_me ? undefined : `Report or block ${r.display_name}`}
+                onClick={r.is_me ? undefined : () => setSelected(r)}
+                onKeyDown={r.is_me ? undefined : (e) => e.key === "Enter" && setSelected(r)}
+              >
                 <span className="block font-bold truncate">
                   {r.display_name}
                   {r.is_me && <span className="text-zap text-xs font-black ml-1.5">YOU</span>}
@@ -70,5 +86,6 @@ export default function LeaderList({
         );
       })}
     </ol>
+    </>
   );
 }

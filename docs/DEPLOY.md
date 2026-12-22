@@ -105,22 +105,22 @@ only if they haven't played yet.
 
 ## 6. Store listings
 
-Both stores need:
-
-- **A privacy policy URL** (required) and a support URL.
-- **Privacy answers:** phone number (sign-in, linked to the account), name and
-  username (shown to friends and on leaderboards), gameplay scores, device push
-  token. No tracking or ads.
-- **Account deletion:** already in the app (Account → Delete account).
-- **Review sign-in:** the test number from step 3.
+Listing copy, privacy answers, age rating and App Review notes are in
+[APP_STORE.md](APP_STORE.md). The privacy policy, terms and support pages are
+built into the app and the website: `/privacy`, `/terms`, `/support`.
 
 **iOS:**
 
 ```sh
-make ios-prod       # build with prod creds, opens Xcode
-make verify-ios     # preflight
-make ios-archive    # archive → upload to App Store Connect → TestFlight
+make ios-archive              # prod build, version 1.0, build number = now
+make ios-archive VERSION=1.1  # later releases
+make verify-ios               # preflight: arm64, privacy manifest, no local URLs, legal pages
 ```
+
+Then Xcode → Window → Organizer → the archive → **Distribute App** → App Store
+Connect → Upload. It shows up in TestFlight after processing (about 15
+minutes). `make ios-prod` opens the project in Xcode instead, for running on
+your own phone.
 
 **Android:**
 
@@ -139,12 +139,26 @@ make android-prod   # signed .aab → upload to Play Console (closed test first)
 - [ ] Get a 9am reminder (or temporarily test with a reminder hour near now).
 - [ ] Delete a test account from the app.
 - [ ] `live_games` is set the way you decided in step 0.
-- [ ] Names and usernames are moderated (see below).
+- [ ] Report and block someone from a leaderboard, then reset their name from
+      Admin → Player reports.
+- [ ] `support@zaggle.io` (on the legal pages) receives mail.
 
-### Known gap: user-generated names
+### Moderation (App Store guideline 1.2)
 
-Display names and usernames are visible to other players (friends lists and
-the global leaderboards). Apple's guideline 1.2 expects apps with
-user-generated content to filter objectionable content and to let players
-report and block others. That isn't built yet: plan a name filter, a report
-button and an admin "rename / ban" action before submitting.
+Names are visible to other players, so Apple expects filtering, reporting,
+blocking and a way to act on reports. All four are in place:
+
+- **Filter:** names and usernames are checked against
+  `public.blocked_name_terms` on save. Add a term with
+  `insert into blocked_name_terms (term, match) values ('word', 'contains')`
+  (`exact` matches whole words only).
+- **Report / block:** tap a player on any leaderboard, or ⋯ next to a friend.
+  Blocking hides them from your leaderboards and stops requests and nudges.
+- **Act:** Admin → Player reports: Dismiss, Reset name (they must pick a new
+  one) or Ban (hidden everywhere, can't play the daily challenge).
+- **Terms:** players agree to the Terms (zero tolerance for objectionable
+  content) at sign-in.
+
+Live rooms still take the name the app sends to the game server. Rooms are
+private (join by code), but before opening public matchmaking, have the game
+server read the name from the player's profile instead.

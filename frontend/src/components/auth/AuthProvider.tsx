@@ -120,6 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         .single();
       if (error) {
         if (error.code === "23505") throw new Error("That username is taken.");
+        if (error.message === "name_not_allowed") throw new Error("That name isn't allowed. Please pick another.");
         throw error;
       }
       setProfile(data as Profile);

@@ -1,0 +1,57 @@
+import LegalPage, { SUPPORT_EMAIL } from "@/components/legal/LegalPage";
+
+export const metadata = { title: "Privacy Policy · Zaggle" };
+
+export default function PrivacyPage() {
+  return (
+    <LegalPage title="Privacy Policy" updated="December 22, 2026">
+      <p>
+        Zaggle collects only what it needs to run the game. We don&apos;t sell your data, show ads, or track you
+        across other apps and websites.
+      </p>
+
+      <h2>What we collect</h2>
+      <ul>
+        <li>
+          <b>Phone number</b>: to sign you in with a one-time text code. It is never shown to other players. If a
+          friend adds you by phone number, they aren&apos;t told whether the number has an account.
+        </li>
+        <li><b>Display name, username and character</b>: shown to other players on leaderboards, in games and to friends.</li>
+        <li><b>Game activity</b>: words played, scores, streaks and daily challenge results, used for scoring and leaderboards.</li>
+        <li><b>Friends</b>: who you&apos;ve added, plus friend requests, nudges, reports and blocks.</li>
+        <li><b>Purchases</b>: which items you own. Payments are processed by Apple, Google or Stripe; we never see your card details.</li>
+        <li><b>Push notification token</b>: if you turn on reminders, so we can send daily challenge reminders and nudges from friends.</li>
+      </ul>
+
+      <h2>Who we share it with</h2>
+      <p>We use service providers to run Zaggle, and they only process data for us:</p>
+      <ul>
+        <li>Supabase (accounts and database) and Twilio (sending sign-in codes).</li>
+        <li>Apple and Google (push notifications and in-app purchases), and Stripe (web purchases).</li>
+        <li>
+          OpenAI or Anthropic: once a day we ask an AI model to review the letters for the daily challenge. Only the
+          letters are sent, never anything about players.
+        </li>
+      </ul>
+      <p>We may disclose information if the law requires it.</p>
+
+      <h2>Your choices</h2>
+      <ul>
+        <li>Change your name and character from the account menu at any time.</li>
+        <li>Turn reminders off in your phone&apos;s settings.</li>
+        <li>
+          Delete your account from the account menu (Delete account). This permanently deletes your profile, scores,
+          friends and push tokens.
+        </li>
+      </ul>
+
+      <h2>Children</h2>
+      <p>Zaggle isn&apos;t directed to children under 13, and we don&apos;t knowingly collect their data.</p>
+
+      <h2>Contact</h2>
+      <p>
+        Privacy questions or requests: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+      </p>
+    </LegalPage>
+  );
+}
