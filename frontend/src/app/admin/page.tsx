@@ -271,7 +271,7 @@ function AdminDashboard() {
         <section className="space-y-3">
           <h2 className="label">AI features</h2>
           {!aiOn && (
-            <p className="text-amber-300 text-sm">The ai_enabled flag is off, so no feature will call Claude until you turn it on.</p>
+            <p className="text-amber-300 text-sm">The ai_enabled flag is off, so no feature will make AI calls until you turn it on.</p>
           )}
           {features.map((f) => (
             <FeatureRow
@@ -279,6 +279,7 @@ function AdminDashboard() {
               feature={f}
               keys={keys}
               models={models}
+              onModelsChanged={load}
               onChange={(next) => setFeatures((all) => all.map((x) => (x.feature === next.feature ? next : x)))}
             />
           ))}
@@ -585,11 +586,13 @@ function FeatureRow({
   keys,
   models,
   onChange,
+  onModelsChanged,
 }: {
   feature: AiFeature;
   keys: AiKey[];
   models: AiModel[];
   onChange: (f: AiFeature) => void;
+  onModelsChanged: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -614,6 +617,33 @@ function FeatureRow({
   const choices = models.filter(
     (m) => (m.selectable || m.model === feature.model) && (!selectedKey || m.provider === selectedKey.provider)
   );
+
+  // Everything the selected key can use, so a model can be picked here directly.
+  const [available, setAvailable] = useState<string[]>([]);
+  useEffect(() => {
+    setAvailable([]);
+    if (!selectedKey?.enabled) return;
+    getSupabase()
+      .functions.invoke("ai-keys", { body: { action: "models", key_id: selectedKey.id } })
+      .then(({ data }) => setAvailable((data as { models?: string[] } | null)?.models ?? []));
+  }, [selectedKey?.id, selectedKey?.enabled]);
+  const extra = available.filter((id) => !models.some((m) => m.model === id));
+  const currentValid = choices.some((m) => m.model === feature.model);
+
+  // Picking a model that isn't in AI models & prices yet adds it (prices 0 until set below).
+  const pickModel = async (id: string) => {
+    if (!id) return;
+    if (!models.some((m) => m.model === id) && selectedKey) {
+      setBusy(true);
+      const { error } = await getSupabase()
+        .from("ai_models")
+        .insert({ model: id, provider: selectedKey.provider, label: id });
+      setBusy(false);
+      if (error) return setError(error.message);
+      onModelsChanged();
+    }
+    update({ model: id });
+  };
 
   const pickKey = (keyId: string) => {
     const key = keys.find((k) => k.id === keyId);
@@ -655,21 +685,31 @@ function FeatureRow({
           <span className="label">Model</span>
           <select
             className="field !text-sm !py-2.5"
-            value={feature.model}
+            value={currentValid ? feature.model : ""}
             disabled={busy}
-            onChange={(e) => update({ model: e.target.value })}
+            onChange={(e) => pickModel(e.target.value)}
           >
+            {!currentValid && <option value="">Choose a model…</option>}
             {choices.map((m) => (
               <option key={m.model} value={m.model}>
                 {m.label} · {priceText(m)}
               </option>
             ))}
+            {extra.length > 0 && (
+              <optgroup label="Also available on this key">
+                {extra.map((id) => (
+                  <option key={id} value={id}>
+                    {id}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
       </div>
-      {choices.length === 0 && selectedKey && (
-        <p className="text-amber-300 text-xs">
-          ! No {PROVIDER_NAME[selectedKey.provider]} models yet. Add one under <b>AI models &amp; prices</b> below, then pick it here.
+      {currentModel && Number(currentModel.input_usd) === 0 && Number(currentModel.output_usd) === 0 && (
+        <p className="text-white/45 text-xs">
+          No prices set for {currentModel.label}, so its cost shows as $0. Add them under <b>AI models &amp; prices</b>.
         </p>
       )}
       {currentModel && selectedKey && currentModel.provider !== selectedKey.provider && (
