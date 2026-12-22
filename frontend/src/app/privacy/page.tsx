@@ -41,7 +41,8 @@ export default function PrivacyPage() {
         <li>Turn reminders off in your phone&apos;s settings.</li>
         <li>
           Delete your account from the account menu (Delete account). This permanently deletes your profile, scores,
-          friends and push tokens.
+          friends and push tokens. We keep a record of past purchases, no longer linked to your account, to handle refunds
+          and restores.
         </li>
       </ul>
 
