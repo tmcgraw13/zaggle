@@ -1,4 +1,5 @@
 from typing import List
+import time
 from letter_generation import LetterGeneration
 from validator import Validator
 from timert import Timer
@@ -101,6 +102,8 @@ def start_game():
     # Deal initial hands with guaranteed playable hands
     for p in current_players:
         p.set_score(0)
+        p.word_history = []
+        p.reset_combo(full=True)
         # Use guaranteed playable hand for initial deal
         initial_hand = generate.deal_new_hand(7, ensure_playable=True)
         p.set_hand(initial_hand)
@@ -169,6 +172,13 @@ def shuffle_hand():
         'penalty_amount': SHUFFLE_PENALTY if apply_penalty else 0
     })
 
+# Combo: play valid words within COMBO_WINDOW seconds of each other to build a multiplier.
+COMBO_WINDOW = 8.0
+
+def combo_multiplier(combo: int) -> float:
+    # x1, x1.5, x2, x2.5, x3 (cap)
+    return min(1 + 0.5 * max(combo - 1, 0), 3.0)
+
 @app.route('/api/play', methods=['POST'])
 def play():
     data = request.json
@@ -190,8 +200,11 @@ def play():
     if validate.letter_tracker(player_hand,my_word):
         if validate.word_search(my_word):
             score = validate.score_word(my_word)
+            combo = player.register_valid_play(time.time(), COMBO_WINDOW)
+            multiplier = combo_multiplier(combo)
+            combo_bonus = round(score * multiplier) - score
             # Add difficulty bonus if applicable
-            total_score = score + difficulty_bonus
+            total_score = score + combo_bonus + difficulty_bonus
             player.add_score(total_score)
             if difficulty_bonus > 0:
                 print(f"Word '{my_word}' scored {score} + {difficulty_bonus} difficulty bonus = {total_score}")
@@ -207,15 +220,27 @@ def play():
             message = 'Valid word'
         else:
             message = 'Invalid word'
+            player.reset_combo()
     else:
         message = 'Letters used not in player hand'
+        player.reset_combo()
     print(message)
 
-
-    return jsonify({
+    response = {
         'message': message,
-        'player': player.to_dict()
-    })
+        'player': player.to_dict(),
+        'combo': player.combo,
+        'combo_window': COMBO_WINDOW,
+    }
+    if message == 'Valid word':
+        response.update({
+            'base_points': score,
+            'combo_bonus': combo_bonus,
+            'difficulty_bonus': difficulty_bonus,
+            'points': total_score,
+            'multiplier': multiplier,
+        })
+    return jsonify(response)
 
 # ------------------------------------------------------ #
 #           WebSocket Routes - Flask-SocketIO            #
@@ -307,6 +332,7 @@ def on_reset_to_lobby(gamecode:str):
             player.set_score(0)
             player.set_hand([])
             player.word_history = []
+            player.reset_combo(full=True)
         emit('lobby_reset', game_lookup.to_dict(), room=gamecode)
 
 @socketio.on('leave_game')

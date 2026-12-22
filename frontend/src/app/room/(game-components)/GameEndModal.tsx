@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useMemo, useEffect, useState } from "react";
+import React, { useMemo, useEffect, useState, useRef } from "react";
+import { recordGame, GameRecordResult } from "@/utils/personalStats";
+import { sfx } from "@/services/soundService";
 import { Player } from "@/models/player";
 import { calculatePoints, formatPoints } from "@/utils/scoring";
 import PlayerIcon from "./PlayerIcon";
@@ -82,6 +84,8 @@ const GameEndModal: React.FC<GameEndModalProps> = ({
   isVisible,
 }) => {
   const [showConfetti, setShowConfetti] = useState(false);
+  const [record, setRecord] = useState<GameRecordResult | null>(null);
+  const hasRecorded = useRef(false);
 
   // Calculate player stats and rankings
   const playerStats: PlayerStats[] = useMemo(() => {
@@ -120,6 +124,34 @@ const GameEndModal: React.FC<GameEndModalProps> = ({
 
   const winner = playerStats[0];
   const isCurrentPlayerWinner = winner && currentPlayer && winner.username === currentPlayer;
+
+  const me = playerStats.find((p) => p.username === currentPlayer);
+  const myRank = me?.rank ?? 0;
+  const playerAhead = me && myRank > 1 ? playerStats[myRank - 2] : null;
+  const gapToNext = playerAhead ? (playerAhead.score || 0) - (me?.score || 0) : 0;
+  const playerBehind = me && myRank === 1 ? playerStats[1] : null;
+  const leadMargin = playerBehind ? (me?.score || 0) - (playerBehind.score || 0) : 0;
+
+  // Save personal records once per game end
+  useEffect(() => {
+    if (!isVisible) {
+      hasRecorded.current = false;
+      return;
+    }
+    if (hasRecorded.current || !me) return;
+    hasRecorded.current = true;
+    const result = recordGame({
+      score: me.score || 0,
+      words: me.word_history || [],
+      maxCombo: me.max_combo || 0,
+    });
+    setRecord(result);
+    if (result.newBestScore || result.newBestWord || result.newBestCombo) {
+      setTimeout(() => sfx.newBest(), 400);
+      setShowConfetti(true);
+      setTimeout(() => setShowConfetti(false), 3000);
+    }
+  }, [isVisible, me]);
 
   // Show confetti when modal appears (only for the winner)
   useEffect(() => {
@@ -163,6 +195,63 @@ const GameEndModal: React.FC<GameEndModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* Personal results */}
+        {me && record && (
+          <div className="px-6 pt-6">
+            <div className="rounded-xl bg-slate-900/60 border border-slate-700 p-4">
+              {record.newBestScore && (
+                <p className="text-center text-yellow-300 font-black tracking-wider mb-2 animate-score-pop">
+                  {"\u{1F3C6}"} NEW PERSONAL BEST! {"\u{1F3C6}"}
+                </p>
+              )}
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div>
+                  <p className="text-2xl font-bold text-white">{me.score || 0}</p>
+                  <p className="text-[11px] text-slate-400">
+                    Best {record.stats.bestScore}
+                  </p>
+                </div>
+                <div>
+                  <p className={`text-2xl font-bold ${record.newBestCombo ? "text-yellow-300" : "text-white"}`}>
+                    {me.max_combo || 0}x
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {record.newBestCombo ? "New best combo!" : `Best combo ${record.stats.bestCombo}x`}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-orange-400">
+                    {"\u{1F525}"}{record.stats.streakDays}
+                  </p>
+                  <p className="text-[11px] text-slate-400">day streak</p>
+                </div>
+              </div>
+              {record.newBestWord && record.stats.bestWord && (
+                <p className="text-center text-emerald-300 text-sm mt-3">
+                  New best word: <span className="font-bold">{record.stats.bestWord}</span> ({formatPoints(record.stats.bestWordScore)})
+                </p>
+              )}
+              {!record.newBestScore && record.previous.bestScore > 0 && (me.score || 0) < record.previous.bestScore && (
+                <p className="text-center text-slate-300 text-sm mt-3">
+                  {record.previous.bestScore - (me.score || 0)} pts short of your best. One more?
+                </p>
+              )}
+              {playerAhead && gapToNext >= 0 && (
+                <p className="text-center text-amber-300 text-sm mt-2">
+                  {gapToNext === 0
+                    ? `Tied with ${playerAhead.username}!`
+                    : `Only ${gapToNext} pts behind ${playerAhead.username}. Rematch?`}
+                </p>
+              )}
+              {playerBehind && leadMargin <= 10 && (
+                <p className="text-center text-amber-300 text-sm mt-2">
+                  Won by just {leadMargin} pts. {playerBehind.username} wants a rematch.
+                </p>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Leaderboard */}
         <div className="p-6">
@@ -256,7 +345,7 @@ const GameEndModal: React.FC<GameEndModalProps> = ({
               onClick={onPlayAgain}
               className="w-full py-4 bg-emerald-600 active:bg-emerald-500 text-white rounded-xl font-semibold transition-colors text-base"
             >
-              Play Again
+              Rematch
             </button>
           )}
           {/* Non-leaders see a waiting message */}

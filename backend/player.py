@@ -13,6 +13,9 @@ class Player:
         self.seq_index = 0
         self.isLeader: bool = isLeader
         self.icon: str = icon
+        self.combo: int = 0
+        self.max_combo: int = 0
+        self.last_play_ts: float = 0.0
 
     @classmethod
     def from_dict(cls, data):
@@ -37,7 +40,9 @@ class Player:
             'word_history': self.word_history,
             'seq_index': self.seq_index,
             'isLeader': self.isLeader,
-            'icon': self.icon
+            'icon': self.icon,
+            'combo': self.combo,
+            'max_combo': self.max_combo
         }
 
     def get_username(self):
@@ -61,6 +66,22 @@ class Player:
     def set_seq_index(self,seq_index):
         self.seq_index = seq_index
     
+    def reset_combo(self, full: bool = False):
+        self.combo = 0
+        self.last_play_ts = 0.0
+        if full:
+            self.max_combo = 0
+
+    def register_valid_play(self, now: float, window: float) -> int:
+        """Advance the combo if this play landed within `window` seconds of the last one."""
+        if self.last_play_ts and now - self.last_play_ts <= window:
+            self.combo += 1
+        else:
+            self.combo = 1
+        self.last_play_ts = now
+        self.max_combo = max(self.max_combo, self.combo)
+        return self.combo
+
     def clear_hand(self):
         self.hand = []
     

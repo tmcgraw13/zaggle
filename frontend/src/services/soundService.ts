@@ -93,3 +93,98 @@ export function useSoundEffects() {
     playClick,
   };
 }
+
+// ------------------------------------------------------------------ //
+//  Synthesized SFX (Web Audio) — no asset files required.            //
+// ------------------------------------------------------------------ //
+
+let audioCtx: AudioContext | null = null;
+const MUTE_KEY = "zaggle:muted";
+
+function ctx(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  if (isMuted()) return null;
+  try {
+    if (!audioCtx) {
+      const Ctor = window.AudioContext || (window as any).webkitAudioContext;
+      if (!Ctor) return null;
+      audioCtx = new Ctor();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    return audioCtx;
+  } catch {
+    return null;
+  }
+}
+
+export function isMuted(): boolean {
+  if (typeof window === "undefined") return true;
+  return window.localStorage.getItem(MUTE_KEY) === "1";
+}
+
+export function setMuted(muted: boolean): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
+}
+
+function tone(
+  freq: number,
+  start: number,
+  duration: number,
+  type: OscillatorType = "sine",
+  gain = 0.15,
+  slideTo?: number
+) {
+  const c = ctx();
+  if (!c) return;
+  const t0 = c.currentTime + start;
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + duration);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(gain, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+  osc.connect(g).connect(c.destination);
+  osc.start(t0);
+  osc.stop(t0 + duration + 0.02);
+}
+
+// Major pentatonic so rising combos always sound good.
+const PENTA = [0, 2, 4, 7, 9];
+function noteFreq(step: number, base = 523.25 /* C5 */) {
+  const octave = Math.floor(step / PENTA.length);
+  const semis = PENTA[step % PENTA.length] + 12 * octave;
+  return base * Math.pow(2, semis / 12);
+}
+
+export const sfx = {
+  /** Valid word. Pitch climbs with the combo so streaks feel like they're building. */
+  word(combo: number, wordLength: number) {
+    const root = Math.min(combo - 1, 8);
+    const notes = Math.min(Math.max(wordLength - 1, 2), 5);
+    for (let i = 0; i < notes; i++) {
+      tone(noteFreq(root + i), i * 0.06, 0.18, "triangle", 0.14);
+    }
+  },
+  /** Big moment: 7-letter word or a high combo. */
+  jackpot() {
+    [0, 2, 4, 5, 7, 10].forEach((s, i) =>
+      tone(noteFreq(s, 392), i * 0.07, 0.35, "square", 0.06)
+    );
+    tone(1046.5, 0.45, 0.6, "triangle", 0.12);
+  },
+  invalid() {
+    tone(180, 0, 0.18, "sawtooth", 0.08, 110);
+  },
+  comboLost() {
+    tone(440, 0, 0.25, "triangle", 0.08, 220);
+  },
+  tick(urgent: boolean) {
+    tone(urgent ? 1200 : 900, 0, 0.05, "square", urgent ? 0.06 : 0.035);
+  },
+  newBest() {
+    [0, 4, 7, 12, 16].forEach((s, i) => tone(noteFreq(0) * Math.pow(2, s / 12), i * 0.1, 0.4, "triangle", 0.12));
+  },
+};

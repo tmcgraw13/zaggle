@@ -24,9 +24,10 @@ const TIME_LIMIT = 60; // 1 minute
 interface CountdownTimerProps {
   startTime: string;
   onTimeUp?: () => void;
+  onTick?: (timeLeft: number) => void;
 }
 
-const CountdownTimer: React.FC<CountdownTimerProps> = ({ startTime, onTimeUp }) => {
+const CountdownTimer: React.FC<CountdownTimerProps> = ({ startTime, onTimeUp, onTick }) => {
   const [timePassed, setTimePassed] = useState(0);
   const [timeLeft, setTimeLeft] = useState(TIME_LIMIT);
   const [remainingPathColor, setRemainingPathColor] = useState(COLOR_CODES.info.color);
@@ -47,6 +48,7 @@ const CountdownTimer: React.FC<CountdownTimerProps> = ({ startTime, onTimeUp }) 
       setTimePassed(newTimePassed);
       setTimeLeft(newTimeLeft);
       setRemainingPathColor(getRemainingPathColor(newTimeLeft));
+      onTick?.(newTimeLeft);
 
       // Debug log every 10 seconds
       if (newTimeLeft % 10 === 0 && newTimeLeft > 0) {
@@ -62,7 +64,7 @@ const CountdownTimer: React.FC<CountdownTimerProps> = ({ startTime, onTimeUp }) 
     }, 1000);
 
     return () => clearInterval(timerInterval);
-  }, [startTime, onTimeUp]);
+  }, [startTime, onTimeUp, onTick]);
 
   const formatTime = (time:any) => {
     const minutes = Math.floor(time / 60);

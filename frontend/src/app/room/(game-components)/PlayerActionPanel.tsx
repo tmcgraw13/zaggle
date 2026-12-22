@@ -9,6 +9,19 @@ import CountdownTimer from "@/components/CountdownTimer";
 import PixiTileRack, { PixiTileRackRef } from "./PixiTileRack";
 import { calculatePoints, formatPoints } from "@/utils/scoring";
 import socket from "@/utils/socket";
+import { sfx, isMuted, setMuted } from "@/services/soundService";
+
+const COMBO_LABELS = ["", "", "NICE", "GREAT", "AWESOME", "ON FIRE", "UNSTOPPABLE"];
+function comboLabel(combo: number) {
+  return COMBO_LABELS[Math.min(combo, COMBO_LABELS.length - 1)];
+}
+
+interface ScorePopup {
+  id: number;
+  points: number;
+  label: string;
+  big: boolean;
+}
 
 // Point penalty for manual shuffle
 const SHUFFLE_PENALTY = 5;
@@ -49,6 +62,60 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   const [wordCount, setWordCount] = useState<number | null>(null);
   const [isShuffling, setIsShuffling] = useState(false);
 
+  // Juice / engagement state
+  const [combo, setCombo] = useState(0);
+  const [comboWindowMs, setComboWindowMs] = useState(8000);
+  const [comboFraction, setComboFraction] = useState(0); // 1 → 0 as the combo window drains
+  const [popups, setPopups] = useState<ScorePopup[]>([]);
+  const [flash, setFlash] = useState<"good" | "jackpot" | "bad" | null>(null);
+  const [scoreBump, setScoreBump] = useState(0);
+  const [timeLeft, setTimeLeft] = useState<number | null>(null);
+  const [muted, setMutedState] = useState(false);
+  const comboExpiresAt = useRef(0);
+  const popupId = useRef(0);
+
+  useEffect(() => setMutedState(isMuted()), []);
+
+  const triggerFlash = useCallback((kind: "good" | "jackpot" | "bad") => {
+    setFlash(kind);
+    setTimeout(() => setFlash(null), kind === "jackpot" ? 600 : 250);
+  }, []);
+
+  const addPopup = useCallback((points: number, label: string, big: boolean) => {
+    const id = ++popupId.current;
+    setPopups((prev) => [...prev, { id, points, label, big }]);
+    setTimeout(() => setPopups((prev) => prev.filter((p) => p.id !== id)), 1200);
+  }, []);
+
+  // Drain the combo meter; when it empties the streak is gone.
+  useEffect(() => {
+    if (combo === 0) return;
+    const interval = setInterval(() => {
+      const remaining = comboExpiresAt.current - Date.now();
+      if (remaining <= 0) {
+        if (combo >= 2) sfx.comboLost();
+        setCombo(0);
+        setComboFraction(0);
+      } else {
+        setComboFraction(remaining / comboWindowMs);
+      }
+    }, 50);
+    return () => clearInterval(interval);
+  }, [combo, comboWindowMs]);
+
+  // Ticking clock in the final 10 seconds.
+  const handleTick = useCallback((left: number) => {
+    setTimeLeft(left);
+    if (left > 0 && left <= 10) sfx.tick(left <= 5);
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    setMutedState((m) => {
+      setMuted(!m);
+      return !m;
+    });
+  }, []);
+
   const tileRackRef = useRef<PixiTileRackRef>(null);
   const hasEndedGame = useRef(false);
   const isAutoShuffling = useRef(false);
@@ -66,6 +133,9 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   useEffect(() => {
     hasEndedGame.current = false;
     setIsTimeUp(false);
+    setCombo(0);
+    setComboFraction(0);
+    setTimeLeft(null);
   }, [startTime]);
 
   // Load dictionary on mount
@@ -105,14 +175,41 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
         const result = await playWord(word.toLowerCase(), current_player, gameCode, difficultyBonus);
 
         if (result.message === "Valid word") {
-          const basePoints = calculatePoints(word);
-          const totalPoints = basePoints + difficultyBonus;
+          const basePoints: number = result.base_points ?? calculatePoints(word);
+          const totalPoints: number = result.points ?? basePoints + difficultyBonus;
+          const newCombo: number = result.combo ?? 1;
+          const windowMs = (result.combo_window ?? 8) * 1000;
+          const isSeven = word.length >= 7;
 
-          // Show points with bonus if applicable
-          if (difficultyBonus > 0) {
-            setMessage(`+${formatPoints(basePoints)} +${difficultyBonus} bonus!`);
+          const parts = [`+${formatPoints(totalPoints)}`];
+          if (newCombo >= 2) parts.push(`x${result.multiplier} combo`);
+          if (difficultyBonus > 0) parts.push(`+${difficultyBonus} tough hand`);
+          setMessage(parts.join(" · "));
+
+          // Combo bookkeeping (server is authoritative on the multiplier)
+          setCombo(newCombo);
+          setComboWindowMs(windowMs);
+          comboExpiresAt.current = Date.now() + windowMs;
+          setComboFraction(1);
+
+          // Feedback
+          const big = isSeven || newCombo >= 5 || totalPoints >= 30;
+          const label = isSeven
+            ? "ZAGGLE! ALL 7"
+            : newCombo >= 2
+            ? `${comboLabel(newCombo)} x${result.multiplier}`
+            : "";
+          addPopup(totalPoints, label, big);
+          setScoreBump((n) => n + 1);
+          sfx.word(newCombo, word.length);
+          if (big) {
+            sfx.jackpot();
+            triggerFlash("jackpot");
           } else {
-            setMessage(`+${formatPoints(basePoints)}`);
+            triggerFlash("good");
+          }
+          if (typeof navigator !== "undefined" && navigator.vibrate) {
+            navigator.vibrate(big ? [30, 40, 60] : 20);
           }
 
           console.log("New player data from server:", result.player);
@@ -126,7 +223,12 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
           // Notify other players of score update
           socket.emit("score_update", { gameCode });
         } else {
-          setMessage(result.message);
+          setMessage(combo >= 2 ? `${result.message} — combo lost!` : result.message);
+          if (combo >= 2) sfx.comboLost();
+          else sfx.invalid();
+          setCombo(0);
+          setComboFraction(0);
+          triggerFlash("bad");
           // Shake the tiles for invalid word
           tileRackRef.current?.shakeInvalidWord();
         }
@@ -141,7 +243,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
         setIsSubmitting(false);
       }
     },
-    [current_player, gameCode, isSubmitting, isTimeUp, wordCount]
+    [current_player, gameCode, isSubmitting, isTimeUp, wordCount, combo, addPopup, triggerFlash]
   );
 
   // Handle word change (for real-time feedback)
@@ -248,14 +350,14 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
       <div className="flex items-center justify-between px-3 py-3 bg-slate-800/50 gap-2">
         {/* Timer */}
         <div className="w-12 h-12 flex-shrink-0">
-          <CountdownTimer startTime={startTime} onTimeUp={handleTimeUp} />
+          <CountdownTimer startTime={startTime} onTimeUp={handleTimeUp} onTick={handleTick} />
         </div>
 
         {/* Center: Message + Word count + Bonus */}
         <div className="flex-1 flex flex-col items-center justify-center min-w-0">
           {message ? (
             <p
-              className={`text-base sm:text-lg font-bold truncate ${
+              className={`text-sm sm:text-lg font-bold truncate max-w-full ${
                 message.startsWith("+")
                   ? "text-emerald-400"
                   : message.startsWith("-")
@@ -315,14 +417,102 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
             </button>
           )}
 
+          {/* Mute */}
+          <button
+            onClick={toggleMute}
+            className="w-7 h-7 flex items-center justify-center rounded-full bg-slate-700/70 text-sm"
+            aria-label={muted ? "Unmute sounds" : "Mute sounds"}
+            title={muted ? "Unmute" : "Mute"}
+          >
+            {muted ? "\u{1F507}" : "\u{1F50A}"}
+          </button>
+
           {/* Score */}
           <div className="text-right min-w-[50px]">
-            <p className="text-xl sm:text-2xl font-bold text-white leading-none">
+            <p
+              key={scoreBump}
+              className={`text-xl sm:text-2xl font-bold text-white leading-none ${scoreBump ? "animate-score-pop" : ""}`}
+            >
               {current_player.score ?? 0}
             </p>
             <p className="text-[10px] text-slate-400">pts</p>
           </div>
         </div>
+      </div>
+
+      {/* Combo meter */}
+      <div className="h-6 px-3 flex items-center gap-2 bg-slate-800/30">
+        {combo >= 2 ? (
+          <>
+            <span
+              key={combo}
+              className={`text-xs font-black tracking-wider animate-score-pop ${
+                combo >= 5 ? "text-orange-400" : combo >= 3 ? "text-yellow-300" : "text-emerald-300"
+              }`}
+            >
+              {combo >= 5 ? "\u{1F525} " : ""}
+              {combo}x COMBO
+            </span>
+            <div className="flex-1 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full ${
+                  comboFraction < 0.3 ? "bg-red-500" : combo >= 5 ? "bg-orange-400" : "bg-emerald-400"
+                }`}
+                style={{ width: `${Math.max(0, comboFraction) * 100}%` }}
+              />
+            </div>
+          </>
+        ) : combo === 1 ? (
+          <>
+            <span className="text-[10px] text-slate-400">Play again fast to start a combo!</span>
+            <div className="flex-1 h-1 bg-slate-700 rounded-full overflow-hidden">
+              <div className="h-full bg-slate-500" style={{ width: `${Math.max(0, comboFraction) * 100}%` }} />
+            </div>
+          </>
+        ) : (
+          <span className="text-[10px] text-slate-500">Chain words within 8s for up to 3x points</span>
+        )}
+      </div>
+
+      {/* Final-seconds vignette */}
+      {timeLeft !== null && timeLeft > 0 && timeLeft <= 10 && !isTimeUp && (
+        <div
+          className="pointer-events-none absolute inset-0 z-10 animate-pulse"
+          style={{ boxShadow: `inset 0 0 ${timeLeft <= 5 ? 80 : 40}px rgba(239,68,68,${timeLeft <= 5 ? 0.55 : 0.3})` }}
+        />
+      )}
+
+      {/* Screen flash */}
+      {flash && (
+        <div
+          className={`pointer-events-none absolute inset-0 z-10 transition-opacity ${
+            flash === "jackpot"
+              ? "bg-yellow-300/30"
+              : flash === "good"
+              ? "bg-emerald-400/10"
+              : "bg-red-500/15"
+          }`}
+        />
+      )}
+
+      {/* Floating score popups */}
+      <div className="pointer-events-none absolute inset-x-0 top-1/3 z-20 flex flex-col items-center">
+        {popups.map((p) => (
+          <div key={p.id} className={`absolute text-center ${p.big ? "animate-jackpot" : "animate-float-up"}`}>
+            <div
+              className={`font-black drop-shadow-lg ${
+                p.big ? "text-5xl text-yellow-300" : "text-3xl text-emerald-300"
+              }`}
+            >
+              +{p.points}
+            </div>
+            {p.label && (
+              <div className={`font-black tracking-widest ${p.big ? "text-lg text-orange-300" : "text-sm text-white"}`}>
+                {p.label}
+              </div>
+            )}
+          </div>
+        ))}
       </div>
 
       {/* PixiTileRack - takes all remaining space */}
