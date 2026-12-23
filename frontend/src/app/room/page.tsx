@@ -13,9 +13,13 @@ import { useFlags } from "@/lib/flags";
 
 /** Rooms live at /room?code=ABCD so the app can be pre-built for iOS/Android. */
 export default function RoomPage() {
+  const { status } = useAuth();
   const flags = useFlags();
-  if (!flags.loaded) return <Loading />;
-  if (!flags.live_games) return <LiveGamesOff />;
+  // Flags can only be read once signed in; until then the room asks them to sign in.
+  if (status === "ready") {
+    if (!flags.loaded) return <Loading />;
+    if (!flags.live_games) return <LiveGamesOff />;
+  }
   return (
     <Suspense fallback={<Loading />}>
       <Room />

@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import Navbar from "./Navbar";
 import { AuthProvider } from "./auth/AuthProvider";
+import { OnlineProvider } from "./social/OnlineProvider";
 import { usePurchaseRecovery } from "@/lib/store";
 
 function PurchaseRecovery() {
@@ -32,7 +33,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             : "env(safe-area-inset-top)",
         }}
       >
-        {children}
+        <OnlineProvider>{children}</OnlineProvider>
       </main>
     </AuthProvider>
   );
