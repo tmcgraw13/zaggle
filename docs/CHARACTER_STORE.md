@@ -15,7 +15,7 @@ Every store uses the product ID `com.tek19.zaggle.character.<id>`.
 
 The web price and supply are in `public.limited_characters` (`price_cents`,
 `supply`). App prices are set per product in App Store Connect and the Play
-Console: keep all three the same.
+Console: keep all three the same. The current price is **$1.00**.
 
 ## Stripe (web)
 
