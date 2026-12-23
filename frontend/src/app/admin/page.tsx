@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { getSupabase } from "@/lib/supabase";
 import { readClipboardText } from "@/lib/clipboard";
 import BarChart from "@/components/admin/BarChart";
+import AvatarRequestsPanel from "@/components/admin/AvatarRequestsPanel";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 
 interface Dashboard {
@@ -268,6 +269,12 @@ function AdminDashboard() {
             />
           </section>
         )}
+
+        {/* Custom avatars */}
+        <section className="space-y-3">
+          <h2 className="label">Custom avatar requests</h2>
+          <AvatarRequestsPanel />
+        </section>
 
         {/* Player reports */}
         <section className="space-y-3">

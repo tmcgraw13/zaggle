@@ -4,7 +4,7 @@ export const metadata = { title: "Privacy Policy · Zaggle" };
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 22, 2026">
+    <LegalPage title="Privacy Policy" updated="December 23, 2026">
       <p>
         Zaggle collects only what it needs to run the game. We don&apos;t sell your data, show ads, or track you
         across other apps and websites.
@@ -17,6 +17,7 @@ export default function PrivacyPage() {
           friend adds you by phone number, they aren&apos;t told whether the number has an account.
         </li>
         <li><b>Display name, username and character</b>: shown to other players on leaderboards, in games and to friends.</li>
+        <li><b>Custom avatar requests</b>: what you ask us to make. Only our team sees the request; the finished avatar is shown to other players when you use it.</li>
         <li><b>Game activity</b>: words played, scores, streaks, wins and daily challenge results, used for scoring and leaderboards. Friends can see your streaks and how many days and weeks you&apos;ve won.</li>
         <li><b>Friends</b>: who you&apos;ve added, plus friend requests, nudges, reports and blocks.</li>
         <li><b>Purchases</b>: which items you own. Payments are processed by Apple, Google or Stripe; we never see your card details.</li>
@@ -41,7 +42,7 @@ export default function PrivacyPage() {
         <li>Turn reminders off in your phone&apos;s settings.</li>
         <li>
           Delete your account from the account menu (Delete account). This permanently deletes your profile, scores,
-          friends and push tokens. We keep a record of past purchases, no longer linked to your account, to handle refunds
+          custom avatar and requests, friends and push tokens. We keep a record of past purchases, no longer linked to your account, to handle refunds
           and restores.
         </li>
       </ul>

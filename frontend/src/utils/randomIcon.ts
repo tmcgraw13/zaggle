@@ -57,7 +57,14 @@ export const LIMITED_ICONS = [
 ] as const;
 export type LimitedIcon = (typeof LIMITED_ICONS)[number];
 
-export type IconType = (typeof AVAILABLE_ICONS)[number] | LimitedIcon;
+type BuiltInIcon = (typeof AVAILABLE_ICONS)[number] | LimitedIcon;
+
+/** Made for one player on request: a file in the public `avatars` storage bucket. */
+export type CustomIcon = `custom/${string}`;
+
+export type IconType = BuiltInIcon | CustomIcon;
+
+const isCustom = (icon: string): icon is CustomIcon => icon.startsWith("custom/");
 
 export const getRandomIcon = (): IconType => {
   const randomIndex = Math.floor(Math.random() * AVAILABLE_ICONS.length);
@@ -65,7 +72,8 @@ export const getRandomIcon = (): IconType => {
 };
 
 export const getIconLabel = (icon: IconType): string => {
-  const labels: Record<IconType, string> = {
+  if (isCustom(icon)) return "Custom avatar";
+  const labels: Record<BuiltInIcon, string> = {
     dog: "Schnauzer",
     water: "Wave",
     fire: "Fire",
@@ -115,7 +123,7 @@ export const getIconLabel = (icon: IconType): string => {
   return labels[icon] || icon;
 };
 
-export const ICON_SRC: Record<IconType, string> = {
+export const ICON_SRC: Record<BuiltInIcon, string> = {
   dog: "/characters/dog.gif",
   water: "/characters/water.gif",
   fire: "/characters/fire.gif",
@@ -162,3 +170,9 @@ export const ICON_SRC: Record<IconType, string> = {
   lemonade: "/characters/lemonade.gif",
   captain: "/characters/captain.gif",
 };
+
+/** Picture for a character or custom avatar; undefined if this build doesn't know it. */
+export const iconSrc = (icon: string): string | undefined =>
+  isCustom(icon)
+    ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/avatars/${icon.slice("custom/".length)}`
+    : ICON_SRC[icon as BuiltInIcon];

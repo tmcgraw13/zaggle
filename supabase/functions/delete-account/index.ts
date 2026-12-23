@@ -36,10 +36,22 @@ Deno.serve(async (req) => {
   if (userError || !user) return json({ error: "Not signed in" }, 401);
 
   const admin = createClient(url, serviceKey);
+  // Looked up first: deleting the user also deletes these rows.
+  const { data: avatars, error: avatarsError } = await admin
+    .from("avatar_requests").select("file").eq("user_id", user.id).not("file", "is", null);
+  if (avatarsError) {
+    console.error("delete-account: couldn't list avatars:", avatarsError);
+    return json({ error: "Failed to delete account" }, 500);
+  }
   const { error } = await admin.auth.admin.deleteUser(user.id);
   if (error) {
     console.error("delete-account failed:", error);
     return json({ error: "Failed to delete account" }, 500);
+  }
+
+  if (avatars.length) {
+    const { error: fileError } = await admin.storage.from("avatars").remove(avatars.map((a) => a.file));
+    if (fileError) console.error("delete-account: couldn't remove avatar files:", avatars, fileError);
   }
 
   return json({ deleted: true }, 200);
