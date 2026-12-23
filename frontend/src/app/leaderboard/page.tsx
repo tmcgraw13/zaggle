@@ -13,7 +13,7 @@ type Tab = "today" | "week" | "friends";
 
 const TABS: { id: Tab; label: string; blurb: string }[] = [
   { id: "today", label: "Today", blurb: "Everyone's score on today's challenge." },
-  { id: "week", label: "This week", blurb: "Daily scores added up, Monday 4am to Monday 4am ET. Miss a day and it counts as 0." },
+  { id: "week", label: "This week", blurb: "Everyone's daily scores added up, Monday 4am to Monday 4am ET. Miss a day and it counts as 0." },
   { id: "friends", label: "Friends", blurb: "You and your friends, ranked by this week's total." },
 ];
 
