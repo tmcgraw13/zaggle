@@ -16,4 +16,4 @@ export default function LegalPage({ title, updated, children }: { title: string;
   );
 }
 
-export const SUPPORT_EMAIL = "support@zaggle.io";
+export const SUPPORT_EMAIL = "zaggle@tek19.com";

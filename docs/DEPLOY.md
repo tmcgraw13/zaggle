@@ -146,7 +146,7 @@ make android-prod   # signed .aab → upload to Play Console (closed test first)
 - [ ] `live_games` is set the way you decided in step 0.
 - [ ] Report and block a non-friend from a leaderboard, then reset their name from
       Admin → Player reports.
-- [ ] `support@zaggle.io` (on the legal pages) receives mail.
+- [ ] `zaggle@tek19.com` (on the legal pages) receives mail.
 
 ### Moderation (App Store guideline 1.2)
 
