@@ -1,12 +1,11 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import GameRoom from "./(game-components)/GameRoom";
 import ProfileEditor from "./(game-components)/ProfileEditor";
-import socket from "@/utils/socket";
 import { IconType } from "@/utils/randomIcon";
-import { getSupabase } from "@/lib/supabase";
+import { useRoom, type JoinProblem } from "@/lib/rooms";
 import { useAuth } from "@/components/auth/AuthProvider";
 import SignIn from "@/components/auth/SignIn";
 import Link from "next/link";
@@ -23,8 +22,6 @@ export default function RoomPage() {
     </Suspense>
   );
 }
-
-const accessToken = async () => (await getSupabase().auth.getSession()).data.session?.access_token;
 
 /** Shown for room links while the live_games flag is off. */
 function LiveGamesOff() {
@@ -50,40 +47,16 @@ function Room() {
   const roomCode = (useSearchParams().get("code") ?? "").toUpperCase().replace(/[^A-Z]/g, "");
   const { status, profile, saveProfile } = useAuth();
   const [showProfileEditor, setShowProfileEditor] = useState(false);
-  const joinedAs = useRef<string | null>(null);
+  const { state, problem } = useRoom(roomCode, status === "ready" && !!profile);
 
   useEffect(() => {
     if (!roomCode) router.replace("/");
   }, [roomCode, router]);
 
-  // Join the room once signed in (and again only if we haven't joined under this name)
-  useEffect(() => {
-    if (status !== "ready" || !profile || !roomCode) return;
-    if (joinedAs.current === profile.display_name) return;
-    joinedAs.current = profile.display_name;
-    // The game server uses the token to check who owns limited-edition characters.
-    accessToken().then((token) =>
-      socket.emit("join_game", {
-        gameCode: roomCode,
-        playerName: profile.display_name,
-        playerIcon: profile.icon,
-        accessToken: token,
-      })
-    );
-  }, [status, profile, roomCode]);
-
+  // Names and characters come from the profile; the room updates itself when it changes.
   const handleProfileSave = async (newName: string, newIcon: IconType) => {
     if (!profile) return;
     if (newName === profile.display_name && newIcon === profile.icon) return;
-    // Rename in the live room first (keeps host status), then save to the account.
-    socket.emit("update_profile", {
-      gameCode: roomCode,
-      oldUsername: profile.display_name,
-      newUsername: newName,
-      newIcon,
-      accessToken: await accessToken(),
-    });
-    joinedAs.current = newName;
     await saveProfile(newName, newIcon);
   };
 
@@ -107,14 +80,12 @@ function Room() {
     );
   }
 
+  if (problem) return <RoomProblem problem={problem} code={roomCode} />;
+  if (!state) return <Loading />;
+
   return (
     <>
-      <GameRoom
-        userName={profile.display_name}
-        gameCode={roomCode}
-        userIcon={profile.icon}
-        onEditProfile={() => setShowProfileEditor(true)}
-      />
+      <GameRoom room={state} onEditProfile={() => setShowProfileEditor(true)} />
       {showProfileEditor && (
         <ProfileEditor
           currentName={profile.display_name}
@@ -124,5 +95,26 @@ function Room() {
         />
       )}
     </>
+  );
+}
+
+const PROBLEMS: Record<JoinProblem, { title: string; body: string }> = {
+  not_found: { title: "Room not found", body: "Check the code, or start a new game and share yours." },
+  full: { title: "This room is full", body: "Rooms hold up to 10 players. Start your own game instead." },
+  off: { title: "Live games are taking a break", body: "Play today's daily challenge in the meantime." },
+  error: { title: "Couldn't join the room", body: "Check your connection and try again." },
+};
+
+function RoomProblem({ problem, code }: { problem: JoinProblem; code: string }) {
+  const p = PROBLEMS[problem];
+  return (
+    <div className="h-full flex flex-col items-center justify-center px-6 text-center gap-4">
+      <p className="label">Room {code}</p>
+      <h1 className="text-2xl font-black">{p.title}</h1>
+      <p className="text-white/50 max-w-xs">{p.body}</p>
+      <Link href={problem === "off" ? "/daily" : "/"} className="btn-zap px-6">
+        {problem === "off" ? "Play the daily challenge" : "Back home"}
+      </Link>
+    </div>
   );
 }

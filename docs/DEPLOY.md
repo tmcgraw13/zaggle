@@ -6,14 +6,10 @@ those first.
 
 ## 0. Decide: live games at launch?
 
-The daily challenge, friends, leaderboards, push and the admin panel all run
-on Supabase. **Live rooms ("New Game" / "Join Game") also need the Flask game
-server, hosted over HTTPS.** Release apps refuse plain `http://`.
-
-- **Simplest launch:** turn the `live_games` flag off in the admin panel. The
-  app is then Supabase-only and there's no game server to host.
-- **With live games:** host `backend/` behind HTTPS (and WSS for Socket.IO),
-  then build with `make ios-prod PROD_SERVER_URL=https://...`.
+Everything runs on Supabase, live rooms included (the `room-play` function and
+Realtime), so there's no game server to host. The `live_games` flag turns
+"New Game" / "Join Game" on or off without a new app build. Try a room on two
+real phones before launch; if it isn't ready, launch with the flag off.
 
 ## 1. Accounts to open ⏳
 
@@ -159,6 +155,5 @@ blocking and a way to act on reports. All four are in place:
 - **Terms:** players agree to the Terms (zero tolerance for objectionable
   content) at sign-in.
 
-Live rooms still take the name the app sends to the game server. Rooms are
-private (join by code), but before opening public matchmaking, have the game
-server read the name from the player's profile instead.
+Live rooms show names and characters from players' profiles, so the filter
+and bans apply there too, and banned players can't create or join rooms.

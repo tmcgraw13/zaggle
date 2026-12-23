@@ -1,10 +1,9 @@
 "use client";
 
-import { GameData } from "@/models/gameData";
-import { Player } from "@/models/player";
-import socket from "@/utils/socket";
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import type { Player } from "@/models/player";
+import { leaveRoom, resetRoom, toLocalTime, type RoomPlayer, type RoomState } from "@/lib/rooms";
 import PlayersInLobby from "./PlayersInLobby";
 import GameStartButton from "./GameStartButton";
 import GameSharePanel from "./GameSharePanel";
@@ -13,238 +12,107 @@ import GameEndModal from "./GameEndModal";
 import Leaderboard from "./Leaderboard";
 
 interface GameRoomProps {
-  gameCode: string;
-  userName: string;
-  userIcon?: string;
+  room: RoomState;
   onEditProfile?: () => void;
 }
 
-function GameRoom({ userName, gameCode, userIcon, onEditProfile }: GameRoomProps) {
+const toPlayer = (p: RoomPlayer, hand: string[] = []): Player => ({
+  username: p.display_name,
+  score: p.score,
+  hand,
+  word_history: p.words,
+  isLeader: p.is_host,
+  icon: p.icon,
+  max_combo: p.max_combo,
+});
+
+/** Lobby, round and results for one room. `room` is kept current by useRoom. */
+function GameRoom({ room, onEditProfile }: GameRoomProps) {
   const router = useRouter();
-  const [players, setPlayers] = useState<Player[]>([]);
-  const [gameData, setGameData] = useState<GameData>();
-  const [player, setPlayer] = useState<Player>({
-    username: userName,
-    score: 0,
-    hand: [],
-    word_history: [],
-    isLeader: false,
-    icon: "dog",
-  });
-  const [gameEnded, setGameEnded] = useState(false);
-  const [showLeaderboard, setShowLeaderboard] = useState(false);
+  const meRow = room.players.find((p) => p.is_me);
+  const players = useMemo(() => room.players.map((p) => toPlayer(p)), [room.players]);
+  const isHost = !!meRow?.is_host;
+  const myName = meRow?.display_name ?? "";
 
-  const handlePlayerJoined = useCallback(
-    (data: GameData) => {
-      handleGameStartTime(data.start_time);
-      setGameData(data);
-      setPlayers(data.players);
-      for (const p of data.players) {
-        if (p.username === userName) {
-          setPlayer(p);
-        }
-      }
-    },
-    [userName]
+  // The panel owns the hand during a round (from room-play responses), so it
+  // only takes a fresh player when a new round starts.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const roundPlayer = useMemo(() => (meRow ? toPlayer(meRow, room.me.hand) : null), [room.round, room.me.in_round]);
+  const startTime = useMemo(
+    () => (room.started_at ? toLocalTime(room.started_at, room.server_now) : ""),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [room.round, room.started_at]
   );
-
-  const handleGameStarted = useCallback(
-    (data: GameData) => {
-      setGameData(data);
-      setPlayers(data.players);
-      for (const p of data.players) {
-        if (p.username === userName) {
-          setPlayer(p);
-        }
-      }
-      handleGameStartTime(data.start_time);
-      setGameEnded(false);
-    },
-    [userName]
-  );
-
-  const handleGameEnded = useCallback(
-    (data: GameData) => {
-      setGameData(data);
-      setPlayers(data.players);
-      for (const p of data.players) {
-        if (p.username === userName) {
-          setPlayer(p);
-        }
-      }
-      setGameEnded(true);
-    },
-    [userName]
-  );
-
-  const handleGameStartTime = (timestamp: string | undefined) => {
-    if (timestamp) {
-      localStorage.setItem("startTime", timestamp);
-    } else {
-      localStorage.removeItem("startTime");
-    }
-  };
 
   const handlePlayAgain = useCallback(() => {
-    // Reset everyone to lobby - they can choose to stay or leave
-    socket.emit("reset_to_lobby", gameCode);
-  }, [gameCode]);
+    resetRoom(room.code).catch(() => {});
+  }, [room.code]);
 
   const handleLeaveGame = useCallback(() => {
-    // Leave the game and go back to home
-    socket.emit("leave_game", { gameCode, username: userName });
+    leaveRoom(room.code).catch(() => {});
     router.push("/");
-  }, [gameCode, userName, router]);
+  }, [room.code, router]);
 
-  const handleLobbyReset = useCallback(
-    (data: GameData) => {
-      setGameData(data);
-      setPlayers(data.players);
-      for (const p of data.players) {
-        if (p.username === userName) {
-          setPlayer(p);
-        }
-      }
-      setGameEnded(false);
-      handleGameStartTime(undefined);
-    },
-    [userName]
-  );
-
-  const handlePlayerLeft = useCallback(
-    (data: GameData) => {
-      setGameData(data);
-      setPlayers(data.players);
-    },
-    []
-  );
-
-  const handleScoresUpdated = useCallback(
-    (data: GameData) => {
-      setPlayers(data.players);
-      // Update current player's data if needed
-      for (const p of data.players) {
-        if (p.username === userName) {
-          setPlayer(p);
-        }
-      }
-    },
-    [userName]
-  );
-
-  const handlePlayerUpdated = useCallback(
-    (data: GameData) => {
-      setGameData(data);
-      setPlayers(data.players);
-      // Update current player's data (name/icon may have changed)
-      for (const p of data.players) {
-        if (p.username === userName) {
-          setPlayer(p);
-        }
-      }
-    },
-    [userName]
-  );
-
-  useEffect(() => {
-    socket.on("player_joined", handlePlayerJoined);
-    socket.on("connect", () => {
-      console.log("Successfully connected to the server");
-    });
-    socket.on("game_started", handleGameStarted);
-    socket.on("game_ended", handleGameEnded);
-    socket.on("lobby_reset", handleLobbyReset);
-    socket.on("player_left", handlePlayerLeft);
-    socket.on("scores_updated", handleScoresUpdated);
-    socket.on("player_updated", handlePlayerUpdated);
-    socket.on("error", (data) => {
-      alert(data.message);
-    });
-
-    return () => {
-      socket.off("connect");
-      socket.off("player_joined");
-      socket.off("game_started");
-      socket.off("game_ended");
-      socket.off("lobby_reset");
-      socket.off("player_left");
-      socket.off("scores_updated");
-      socket.off("player_updated");
-      socket.off("error");
-    };
-  }, [handlePlayerJoined, handleGameStarted, handleGameEnded, handleLobbyReset, handlePlayerLeft, handleScoresUpdated, handlePlayerUpdated]);
-
-  // Determine game state
-  const isInLobby = !gameData?.start_time;
-  const isPlaying = gameData?.start_time && !gameEnded;
+  const playing = room.status === "playing";
+  const inRound = playing && room.me.in_round;
 
   return (
     <div className="h-full overflow-hidden">
-      {/* Lobby state */}
-      {isInLobby && (
+      {/* Lobby, or a round you joined too late for */}
+      {(room.status === "lobby" || (playing && !inRound)) && (
         <div className="h-full flex flex-col">
           <div className="flex-1 overflow-y-auto no-scrollbar px-5 pt-4 pb-6">
             <div className="max-w-sm mx-auto space-y-8">
-              <GameSharePanel gameCode={gameCode} />
-              {Array.isArray(players) && players.length > 0 && (
-                <PlayersInLobby
-                  players={players}
-                  isLeader={player.isLeader}
-                  currentPlayer={userName}
-                  onEditProfile={onEditProfile}
-                />
+              <GameSharePanel gameCode={room.code} />
+              {players.length > 0 && (
+                <PlayersInLobby players={players} isLeader={isHost} currentPlayer={myName} onEditProfile={onEditProfile} />
               )}
               <ul className="glass !rounded-2xl p-4 space-y-2 text-sm text-white/60">
                 <li><span className="text-white font-semibold">Drag or tap tiles</span> to spell words (3+ letters).</li>
                 <li><span className="text-white font-semibold">Chain words within 8s</span> for up to 3x points.</li>
                 <li><span className="text-white font-semibold">Use all 7 tiles</span> for a Zaggle bonus.</li>
+                <li><span className="text-white font-semibold">Everyone gets the same tiles</span>, in the same order.</li>
               </ul>
             </div>
           </div>
           <div className="px-5 pt-3 pb-5" style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}>
             <div className="max-w-sm mx-auto">
-              {player.isLeader ? (
-                <GameStartButton roomCode={gameCode} />
-              ) : (
+              {playing ? (
                 <p className="text-center text-white/50 font-semibold py-4 animate-pulse">
-                  Waiting for the host to start…
+                  A round is in progress. You&apos;ll play in the next one.
                 </p>
+              ) : isHost ? (
+                <GameStartButton roomCode={room.code} />
+              ) : (
+                <p className="text-center text-white/50 font-semibold py-4 animate-pulse">Waiting for the host to start…</p>
               )}
             </div>
           </div>
         </div>
       )}
 
-      {/* Playing state */}
-      {isPlaying && gameData.start_time && (
+      {/* Round in progress */}
+      {inRound && roundPlayer && startTime && (
         <div className="h-full overflow-hidden relative">
-          {/* In-game leaderboard (multiplayer only) - floating on left side, centered */}
           {players.length > 1 && (
             <div className="absolute left-2 top-1/2 -translate-y-1/2 z-40 w-32">
               <Leaderboard
-                players={players}
-                currentPlayer={userName}
+                players={room.players.filter((p) => p.in_round).map((p) => toPlayer(p))}
+                currentPlayer={myName}
                 collapsed={false}
                 maxPlayers={10}
               />
             </div>
           )}
-
-          {/* Main game UI */}
-          <PlayerActionPanel
-            player={player}
-            gameCode={gameCode}
-            startTime={gameData.start_time}
-          />
+          <PlayerActionPanel key={room.round} player={roundPlayer} gameCode={room.code} startTime={startTime} />
         </div>
       )}
 
-      {/* Game end modal */}
       <GameEndModal
-        isVisible={gameEnded}
-        players={players}
-        currentPlayer={userName}
-        isLeader={player.isLeader}
+        isVisible={room.status === "finished"}
+        players={room.players.filter((p) => p.in_round).map((p) => toPlayer(p))}
+        currentPlayer={myName}
+        isLeader={isHost}
         onPlayAgain={handlePlayAgain}
         onLeaveGame={handleLeaveGame}
       />

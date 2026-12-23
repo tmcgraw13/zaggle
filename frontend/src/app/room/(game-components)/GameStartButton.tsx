@@ -1,31 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { startGame } from "@/services/apiService";
-import socket from "@/utils/socket";
 import { FiPlay } from "react-icons/fi";
+import { roomPlay } from "@/lib/rooms";
 
-interface GameStartButtonProps {
-  roomCode: string;
-}
-
-const GameStartButton: React.FC<GameStartButtonProps> = ({ roomCode }) => {
+/** Host only. The round appears for everyone through the room's Realtime channel. */
+export default function GameStartButton({ roomCode }: { roomCode: string }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleClick = async () => {
     if (isLoading) return;
-
     setIsLoading(true);
     setError(null);
-
     try {
-      const activateStartTime = new Date();
-      await startGame(roomCode, activateStartTime);
-      socket.emit("start_game", { gameCode: roomCode });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to start game";
-      setError(message);
+      const result = await roomPlay<{ ok?: boolean; error?: string }>({ action: "start", code: roomCode });
+      if (!result.ok) setError(result.error ?? "Couldn't start the game");
+    } catch {
+      setError("Couldn't start the game");
+    } finally {
       setIsLoading(false);
     }
   };
@@ -48,6 +41,4 @@ const GameStartButton: React.FC<GameStartButtonProps> = ({ roomCode }) => {
       {error && <p className="mt-3 text-rose-400 text-sm">{error}</p>}
     </div>
   );
-};
-
-export default GameStartButton;
+}

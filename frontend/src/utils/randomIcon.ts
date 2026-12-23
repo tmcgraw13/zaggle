@@ -1,7 +1,6 @@
 // utils/randomIcon.ts
 
-// Adding a character? Also update AVAILABLE_ICONS in backend/main.py and the
-// profiles.icon check constraint (new migration).
+// Adding a character? Also update the profiles.icon check constraint (new migration).
 export const AVAILABLE_ICONS = [
   "dog",
   "water",
@@ -38,7 +37,6 @@ export const AVAILABLE_ICONS = [
 /**
  * Limited editions sold in the character store (/characters). Never handed out
  * at random. The database decides who owns one: public.limited_characters.
- * Also listed in backend/ownership.py.
  */
 export const LIMITED_ICONS = [
   "starpilot",

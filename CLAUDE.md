@@ -1,8 +1,8 @@
 # Zaggle - Claude Code Instructions
 
 Fast multiplayer word game. Next.js + PixiJS frontend (also shipped as iOS and
-Android apps through Capacitor), Flask + Socket.IO game server, Supabase for
-accounts, admin data and the daily challenge.
+Android apps through Capacitor), Supabase for everything server-side: accounts,
+the database, Edge Functions that score every word, and Realtime for live rooms.
 
 ## Use Make Commands
 Always use a `make` target when one exists. Don't run raw `supabase`, `npx cap`,
@@ -17,8 +17,8 @@ against a localhost URL.
 | Category | Command | What it does |
 |---|---|---|
 | **Setup** | `make setup` | Install deps, start Supabase, write local env files |
-| **Local · Run** | `make start` | Supabase + web (http://localhost:3000) + game server (:8081) |
-| | `make stop` | Stop web + game server |
+| **Local · Run** | `make start` | Supabase + web (http://localhost:3000) |
+| | `make stop` | Stop the web app |
 | **Local · Supabase** | `make db-start` / `make db-stop` | Start / stop local Supabase (Studio: http://127.0.0.1:55323) |
 | | `make migrate` | Apply pending migrations (safe) |
 | | `make env-local` | Write `frontend/.env.development.local` from the running stack |
@@ -82,6 +82,14 @@ the migration is broken: fix it.
 - Deployment steps: `docs/DEPLOY.md`.
 
 ## Rooms and the App Build
+- Live rooms run on Supabase: lobby RPCs (`create_room`, `join_room`,
+  `room_state`, ...), the `room-play` Edge Function for starting rounds and
+  scoring, and a private Realtime channel `room:ABCD` that says "changed"
+  after every write (the app then re-reads `room_state`). Everyone in a round
+  draws from the same letter sequence. Scoring rules are shared with the daily
+  challenge in `supabase/functions/_shared/game.ts`.
+- The word list is built by `python3 dictionary/build_dictionary.py`, which
+  writes the app's and the functions' copies; never edit those by hand.
 - Rooms are `/room?code=ABCD` (not `/room/ABCD`) so the app can be a static
   export. The web server redirects old links.
 - `NEXT_OUTPUT=export` builds the static app bundle; the Makefile sets it.

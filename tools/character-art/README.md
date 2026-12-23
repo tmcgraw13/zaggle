@@ -18,6 +18,5 @@ make characters        # rebuilds the GIFs in frontend/public/characters
 
 `fire.gif` and `penguin.gif` are the original artwork and aren't built here.
 
-A new character also has to be added to `frontend/src/utils/randomIcon.ts`,
-`AVAILABLE_ICONS` in `backend/main.py`, and the `profiles.icon` check
-constraint (in a new migration).
+A new character also has to be added to `frontend/src/utils/randomIcon.ts`
+and to the `profiles.icon` check constraint (in a new migration).

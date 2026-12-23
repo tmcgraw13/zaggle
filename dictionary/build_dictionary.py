@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """
-Tiered Dictionary Builder for Zaggle
+Dictionary builder for Zaggle.
 
-Creates a tiered dictionary structure organized by:
-1. Word length (3-7 letters)
-2. Commonality (common vs rare)
+Picks the playable words (3-7 letters) from the Collins list, keeping common
+words and dropping obscure ones, and writes the same list to everywhere that
+needs it:
 
-This allows faster lookups by checking common words first.
+    - dictionary/curated_dictionary.txt / .json   (source of truth, reviewable)
+    - frontend/public/curated_dictionary.json     (instant feedback in the app)
+    - supabase/functions/_shared/words.json       (server-side scoring)
 
-Output:
-    - backend/tiered_dictionary.json
-    - frontend/public/tiered_dictionary.json
+Run: python3 dictionary/build_dictionary.py
 """
 
 import json
@@ -19,15 +19,15 @@ from pathlib import Path
 from collections import defaultdict
 
 # Paths
-SCRIPT_DIR = Path(__file__).parent
-BACKEND_DIR = SCRIPT_DIR.parent
-COLLINS_FILE = BACKEND_DIR / "Collins Scrabble Words (2019).txt"
-OUTPUT_JSON = BACKEND_DIR / "tiered_dictionary.json"
-FRONTEND_JSON = BACKEND_DIR.parent / "frontend" / "public" / "tiered_dictionary.json"
-
-# Also output flat files for backwards compatibility
-OUTPUT_TXT = BACKEND_DIR / "curated_dictionary.txt"
-OUTPUT_FLAT_JSON = BACKEND_DIR / "curated_dictionary.json"
+DICT_DIR = Path(__file__).parent
+REPO = DICT_DIR.parent
+COLLINS_FILE = DICT_DIR / "Collins Scrabble Words (2019).txt"
+OUTPUT_TXT = DICT_DIR / "curated_dictionary.txt"
+OUTPUT_FLAT_JSON = DICT_DIR / "curated_dictionary.json"
+COPIES = [
+    REPO / "frontend" / "public" / "curated_dictionary.json",
+    REPO / "supabase" / "functions" / "_shared" / "words.json",
+]
 
 # ============================================================================
 # COMMON WORD LISTS - These are guaranteed to be in the "common" tier
@@ -907,38 +907,19 @@ def build_tiered_dictionary():
 
     print(f"\nTotal: {total_common:,} common + {total_rare:,} rare = {total_common + total_rare:,} words")
 
-    # Write tiered JSON
-    print(f"\nWriting {OUTPUT_JSON}...")
-    with open(OUTPUT_JSON, 'w', encoding='utf-8') as f:
-        json.dump(tiered, f)
-
-    # Copy to frontend
-    print(f"Writing {FRONTEND_JSON}...")
-    FRONTEND_JSON.parent.mkdir(parents=True, exist_ok=True)
-    with open(FRONTEND_JSON, 'w', encoding='utf-8') as f:
-        json.dump(tiered, f)
-
-    # Also write flat files for backwards compatibility
-    print(f"Writing flat dictionary files...")
     flat_words = sorted(all_included)
 
     with open(OUTPUT_TXT, 'w', encoding='utf-8') as f:
         for word in flat_words:
             f.write(word + '\n')
 
-    with open(OUTPUT_FLAT_JSON, 'w', encoding='utf-8') as f:
-        json.dump(flat_words, f)
+    for path in [OUTPUT_FLAT_JSON, *COPIES]:
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(flat_words, f)
 
-    # Copy flat JSON to frontend too
-    frontend_flat = FRONTEND_JSON.parent / "curated_dictionary.json"
-    with open(frontend_flat, 'w', encoding='utf-8') as f:
-        json.dump(flat_words, f)
-
-    print(f"\nDone! Files created:")
-    print(f"  - {OUTPUT_JSON} ({OUTPUT_JSON.stat().st_size:,} bytes)")
-    print(f"  - {FRONTEND_JSON} ({FRONTEND_JSON.stat().st_size:,} bytes)")
-    print(f"  - {OUTPUT_TXT} ({OUTPUT_TXT.stat().st_size:,} bytes)")
-    print(f"  - {OUTPUT_FLAT_JSON} ({OUTPUT_FLAT_JSON.stat().st_size:,} bytes)")
+    print("\nDone! Files written:")
+    for path in [OUTPUT_TXT, OUTPUT_FLAT_JSON, *COPIES]:
+        print(f"  - {path.relative_to(REPO)} ({path.stat().st_size:,} bytes)")
 
     return tiered
 

@@ -1,9 +1,8 @@
-// What PlayerActionPanel talks to while a round is running. Live rooms use
-// the game server + Socket.IO; the daily challenge uses the daily-play Edge
-// Function, which is authoritative for hands, scores and the clock.
-import { playWord, getWordCount, shuffleHand } from "@/services/apiService";
-import socket from "@/utils/socket";
+// What PlayerActionPanel talks to while a round is running. Both modes are
+// server-authoritative Edge Functions that own hands, scores and the clock:
+// live rooms use room-play, the daily challenge uses daily-play.
 import { dailyPlay, type DailyRun } from "@/lib/social";
+import { finishRoom, roomPlay, type SeatResult } from "@/lib/rooms";
 import type { Player } from "@/models/player";
 
 export interface PlayResult {
@@ -28,23 +27,61 @@ export interface GameEngine {
   shuffle(player: Player, withPenalty: boolean): Promise<ShuffleResult>;
   wordCount(hand: string[]): Promise<{ count: number }>;
   timeUp(): void;
-  /** After any score change (live rooms tell the other players). */
-  changed?(): void;
 }
 
-export function roomEngine(gameCode: string): GameEngine {
+/**
+ * Live room. Like the daily challenge, every response carries the new hand and
+ * how many words it allows. Other players' scores arrive through the room's
+ * Realtime channel, so nothing needs announcing here.
+ */
+export function roomEngine(code: string): GameEngine {
+  const counts = new Map<string, number>();
+
+  const toPlayer = (player: Player, seat: SeatResult): Player => ({
+    ...player,
+    hand: seat.hand,
+    score: seat.score,
+    word_history: seat.words.map((w) => w.word),
+    combo: seat.combo,
+    max_combo: seat.max_combo,
+  });
+
+  const remember = (seat: SeatResult) => {
+    if (seat.hand) counts.set(seat.hand.join(""), seat.word_count);
+  };
+
   return {
-    play: (word, player, bonus) => playWord(word, player, gameCode, bonus),
-    shuffle: (player, withPenalty) => shuffleHand(gameCode, player.username, withPenalty),
-    wordCount: (hand) => getWordCount(hand),
-    timeUp: () => socket.emit("end_game", gameCode),
-    changed: () => socket.emit("score_update", { gameCode }),
+    async play(word, player) {
+      const seat = await roomPlay({ action: "play", code, word });
+      if (!seat.hand) throw new Error(seat.error ?? seat.message ?? "Couldn't play that");
+      remember(seat);
+      return {
+        message: seat.message ?? (seat.valid ? "Valid word" : "Invalid word"),
+        player: toPlayer(player, seat),
+        combo: seat.combo,
+        combo_window: seat.combo_window,
+        base_points: seat.base_points,
+        points: seat.points,
+        multiplier: seat.multiplier,
+        difficulty_bonus: seat.difficulty_bonus,
+      };
+    },
+    async shuffle(player) {
+      const seat = await roomPlay({ action: "shuffle", code });
+      if (!seat.hand) throw new Error(seat.error ?? "Couldn't shuffle");
+      remember(seat);
+      return { player: toPlayer(player, seat), penalty_applied: seat.penalty_applied, penalty_amount: seat.penalty_amount };
+    },
+    wordCount: async (hand) => ({ count: counts.get(hand.join("")) ?? 16 }),
+    timeUp: () => {
+      finishRoom(code).catch(() => {});
+    },
   };
 }
 
 /**
  * Daily challenge. Every response carries the run's new hand and the number
- * of words it allows, so word counts never need the game server.
+ * of words it allows, so the app never has to count them itself.
  */
 export function dailyEngine(runId: string, first: DailyRun, onUpdate: (run: DailyRun) => void, onTimeUp: () => void): GameEngine {
   const counts = new Map<string, number>([[first.hand.join(""), first.word_count]]);

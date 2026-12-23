@@ -1,23 +1,36 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { generateFourRandomLetters } from "@/utils/randomLetterGenerator";
 import { FiPlay } from "react-icons/fi";
+import { createRoom } from "@/lib/rooms";
 
+/** Creates a room on the server (it picks the code) and opens it. */
 const CreateGame: React.FC = () => {
   const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleCreateGame = (): void => {
-    const roomCode: string = generateFourRandomLetters();
-    router.push(`/room?code=${roomCode}`);
+  const handleCreateGame = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const code = await createRoom();
+      router.push(`/room?code=${code}`);
+    } catch (e) {
+      setError(e instanceof Error && e.message === "live_games_off" ? "Live games are taking a break." : "Couldn't create a game. Try again.");
+      setBusy(false);
+    }
   };
 
   return (
-    <button onClick={handleCreateGame} className="btn-zap w-full text-lg">
-      <FiPlay size={20} className="fill-current" />
-      New Game
-    </button>
+    <>
+      <button onClick={handleCreateGame} disabled={busy} className="btn-zap w-full text-lg">
+        <FiPlay size={20} className="fill-current" />
+        {busy ? "Creating…" : "New Game"}
+      </button>
+      {error && <p className="text-rose-400 text-sm text-center mt-2">{error}</p>}
+    </>
   );
 };
 

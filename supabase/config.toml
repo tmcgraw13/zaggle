@@ -405,6 +405,9 @@ verify_jwt = false
 [functions.daily-play]
 verify_jwt = false
 
+[functions.room-play]
+verify_jwt = false
+
 [functions.store]
 verify_jwt = false
 

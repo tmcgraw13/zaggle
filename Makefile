@@ -5,7 +5,7 @@
 # Targets are grouped by the environment they touch (same layout as va-vino):
 #
 #   SETUP        - one-time, environment independent
-#   LOCAL        - Docker Compose (web + Flask) and the Supabase CLI stack on
+#   LOCAL        - Docker Compose (the web app) and the Supabase CLI stack on
 #                  localhost. Never reads the pass store.
 #   PRODUCTION   - the cloud Supabase project and release app builds.
 #                  Credentials come from pass (zaggle/prod/...) or the command line.
@@ -13,7 +13,7 @@
 #
 #   make help         - Show all commands
 #   make setup        - First-time setup
-#   make start        - Supabase + web (http://localhost:3000) + game server (:8081)
+#   make start        - Supabase + web (http://localhost:3000)
 #   make ios-local    - Run the iOS app in the simulator against local services
 #
 # ============================================================
@@ -65,10 +65,6 @@ PROD_TARGETS = app-prod ios-prod ios-archive android-prod creds-show
 $(PROD_TARGETS): SUPABASE_URL ?= $(call from_pass,supabase-url)
 $(PROD_TARGETS): SUPABASE_ANON_KEY ?= $(call from_pass,supabase-anon-key)
 
-# Game server URL baked into release apps. Must be HTTPS: iOS and Android
-# block plain-http traffic in release builds.
-PROD_SERVER_URL ?= https://zaggle.io:8081
-
 # Local values, read from the running Supabase stack.
 local_env = $(shell cd $(CURDIR) && supabase status -o env 2>/dev/null | grep -E '^$(1)=' | cut -d= -f2- | tr -d '"')
 
@@ -89,16 +85,14 @@ check-creds:
 		echo "Run 'make creds-show' to see what a prod build would use."; \
 		exit 1; \
 	fi; \
-	case "$(SUPABASE_URL)$(PROD_SERVER_URL)" in \
+	case "$(SUPABASE_URL)" in \
 	  *localhost*|*127.0.0.1*|*10.0.2.2*) \
-		echo "Refusing to build a release against a local URL:"; \
-		echo "  SUPABASE_URL=$(SUPABASE_URL)"; \
-		echo "  PROD_SERVER_URL=$(PROD_SERVER_URL)"; \
+		echo "Refusing to build a release against a local URL: $(SUPABASE_URL)"; \
 		exit 1;; \
 	esac; \
-	case "$(PROD_SERVER_URL)" in \
+	case "$(SUPABASE_URL)" in \
 	  https://*) ;; \
-	  *) echo "PROD_SERVER_URL must be https:// (release apps block plain http): $(PROD_SERVER_URL)"; exit 1;; \
+	  *) echo "SUPABASE_URL must be https:// (release apps block plain http): $(SUPABASE_URL)"; exit 1;; \
 	esac
 
 # ============================================================
@@ -113,8 +107,8 @@ help:
 	@echo "  setup             Install deps, create local env files"
 	@echo ""
 	@echo "LOCAL · Run"
-	@echo "  start             Supabase + web (http://localhost:3000) + game server (:8081)"
-	@echo "  stop              Stop web + game server (Supabase keeps running; db-stop for that)"
+	@echo "  start             Supabase + web (http://localhost:3000)"
+	@echo "  stop              Stop the web app (Supabase keeps running; db-stop for that)"
 	@echo "  restart / logs / ps"
 	@echo ""
 	@echo "LOCAL · Supabase"
@@ -166,7 +160,7 @@ setup:
 	@echo "Done. Next: make start"
 
 # ============================================================
-# LOCAL · RUN  (Docker Compose: Next.js web + Flask game server)
+# LOCAL · RUN  (Docker Compose: the Next.js web app)
 # ============================================================
 
 start: db-start env-local
@@ -244,17 +238,17 @@ drop-now:
 
 local_build = cd $(FRONTEND) && CAP_ENV=local NEXT_OUTPUT=export \
 	NEXT_PUBLIC_SUPABASE_URL=$(1) NEXT_PUBLIC_SUPABASE_ANON_KEY=$(call local_env,ANON_KEY) \
-	NEXT_PUBLIC_SERVER_URL=$(2) NEXT_PUBLIC_APNS_ENV=sandbox npx next build
+	NEXT_PUBLIC_APNS_ENV=sandbox npx next build
 
 ios-local: db-start
 	$(LOCAL_NOTE)
-	$(call local_build,http://127.0.0.1:55321,http://127.0.0.1:8081)
+	$(call local_build,http://127.0.0.1:55321)
 	$(NPX) cap sync ios
 	CAP_ENV=local $(NPX) cap run ios
 
 android-local: db-start
 	$(LOCAL_NOTE)
-	$(call local_build,http://10.0.2.2:55321,http://10.0.2.2:8081)
+	$(call local_build,http://10.0.2.2:55321)
 	CAP_ENV=local $(NPX) cap sync android
 	CAP_ENV=local $(NPX) cap run android
 
@@ -272,7 +266,6 @@ creds-show:
 	echo "  ------------------------------------------------------------"; \
 	printf '  %-20s %s\n' "SUPABASE_URL" "$$(test -n '$(SUPABASE_URL)' && echo '$(SUPABASE_URL)' || echo '(empty)')"; \
 	printf '  %-20s %s\n' "SUPABASE_ANON_KEY" "$$(mask '$(SUPABASE_ANON_KEY)')"; \
-	printf '  %-20s %s\n' "PROD_SERVER_URL" "$(PROD_SERVER_URL)"; \
 	echo ""
 
 # ============================================================
@@ -283,7 +276,7 @@ app-prod: check-creds
 	$(PROD_NOTE)
 	cd $(FRONTEND) && NEXT_OUTPUT=export \
 		NEXT_PUBLIC_SUPABASE_URL=$(SUPABASE_URL) NEXT_PUBLIC_SUPABASE_ANON_KEY=$(SUPABASE_ANON_KEY) \
-		NEXT_PUBLIC_SERVER_URL=$(PROD_SERVER_URL) npx next build
+		npx next build
 	$(NPX) cap sync
 
 ios-prod: app-prod
@@ -379,6 +372,7 @@ functions-deploy:
 	supabase functions deploy daily-challenge --no-verify-jwt
 	supabase functions deploy ai-keys --no-verify-jwt
 	supabase functions deploy daily-play --no-verify-jwt
+	supabase functions deploy room-play --no-verify-jwt
 	supabase functions deploy store --no-verify-jwt
 	supabase functions deploy notify --no-verify-jwt
 	@echo "Done. Check secrets with: supabase secrets list"

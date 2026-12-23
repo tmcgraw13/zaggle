@@ -57,8 +57,7 @@ make functions-deploy
 make store-secrets-prod
 ```
 
-The game server also needs `SUPABASE_URL` and `SUPABASE_ANON_KEY`. Without them
-it refuses every limited character. Then turn on `character_store`.
+Then turn on `character_store`.
 
 ## How it behaves
 

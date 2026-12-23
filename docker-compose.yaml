@@ -1,22 +1,5 @@
+# Local web app. Supabase runs separately through the Supabase CLI (make db-start).
 services:
-  backend:
-    build: backend/.
-    ports:
-      - "8081:8081"
-    volumes:
-      - ./backend:/app
-    environment:
-      FLASK_APP: main.py
-      # Checks who owns limited-edition characters. The anon key comes from env_file.
-      SUPABASE_URL: http://host.docker.internal:55321
-    env_file:
-      - path: ./frontend/.env.development.local
-        required: false
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks:
-      - app-network
-
   frontend:
     build: frontend/.
     ports:
@@ -25,11 +8,4 @@ services:
       - ./frontend:/app
       # Keep the container's build output separate from host `next build` runs
       - /app/.next
-    networks:
-      - app-network
     command: npm run dev
-
-networks:
-  app-network:
-    name: app-network
-    driver: bridge

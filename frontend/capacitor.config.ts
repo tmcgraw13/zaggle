@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
 // CAP_ENV=local is set by the Makefile's *-local targets. It allows plain-http
-// traffic to the local Supabase stack and Flask server (simulator/emulator only).
+// traffic to the local Supabase stack (simulator/emulator only).
 // Release builds never set it, so they only talk to HTTPS.
 const local = process.env.CAP_ENV === "local";
 

@@ -1,7 +1,0 @@
-{
-    "name": "zaggle",
-    "version": "1.0.0",
-    "scripts": {
-      "docker:dev": "docker compose up --build"
-    }
-  }

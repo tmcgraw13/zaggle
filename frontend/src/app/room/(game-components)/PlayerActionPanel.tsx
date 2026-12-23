@@ -41,7 +41,7 @@ interface PlayerActionPanelProps {
   player: Player;
   gameCode: string;
   startTime: string;
-  /** Defaults to the live room (game server + Socket.IO). */
+  /** Defaults to the live room (room-play). */
   engine?: GameEngine;
   /** Text under "Time!" when the clock runs out. */
   timeUpNote?: string;
@@ -225,7 +225,6 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
           // Clear the tile rack
           tileRackRef.current?.clearWord();
 
-          eng.changed?.();
         } else {
           setMessage(combo >= 2 ? `${result.message} — combo lost!` : result.message);
           if (combo >= 2) sfx.comboLost();
@@ -288,7 +287,6 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
         // Clear the tile rack
         tileRackRef.current?.clearWord();
 
-        eng.changed?.();
       }
     } catch (err) {
       console.error("Failed to shuffle hand:", err);
