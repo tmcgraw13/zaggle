@@ -21,6 +21,10 @@ export interface Friend {
   week_score: number;
   streak: number;
   nudged_today: boolean;
+  /** Finished days / weeks they beat all their own friends who played. */
+  daily_wins: number;
+  weekly_wins: number;
+  best_streak: number;
 }
 
 export interface FriendRequest {
@@ -90,6 +94,7 @@ export interface DailyStatus {
   rank: number | null;
   players: number;
   streak: number;
+  best_streak: number;
 }
 
 export const dailyStatus = () => rpc<DailyStatus>("daily_status");

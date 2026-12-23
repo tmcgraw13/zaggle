@@ -99,6 +99,15 @@ are asked for permission right after their first daily run ("Remind me when
 new letters drop"). Reminders go out at 9am in each player's own time zone,
 only if they haven't played yet.
 
+`streak_reminders` is a separate flag, sent by the same hourly job: a warning
+to players whose streak of 2+ days is about to end, at 8pm their time (or three
+hours before the 4am Eastern drop where that falls in the afternoon or evening).
+Test it on a real phone before turning it on.
+
+Win tallies and streak flames are behind `wins_and_streaks`, which is on by
+default. Wins are recorded by the `record-friend-wins` database cron job, which
+the migration sets up; it needs no secrets.
+
 ## 6. Store listings
 
 Listing copy, privacy answers, age rating and App Review notes are in

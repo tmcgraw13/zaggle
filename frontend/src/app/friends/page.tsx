@@ -24,6 +24,7 @@ import { formatAsTyped } from "@/lib/phone";
 import { buzz } from "@/lib/haptics";
 import { useFlags } from "@/lib/flags";
 import { useOnlineCount } from "@/components/social/OnlineProvider";
+import WinTally from "@/components/social/WinTally";
 import NudgeButton from "@/components/social/NudgeButton";
 import PlayerActions, { type PlayerRef } from "@/components/social/PlayerActions";
 
@@ -265,7 +266,9 @@ export default function FriendsPage() {
                 <span className="flex-1 min-w-0">
                   <span className="block font-bold truncate">
                     {f.display_name}
-                    {f.streak > 1 && <span className="ml-1.5 text-xs text-orange-300">🔥{f.streak}</span>}
+                    {!flags.wins_and_streaks && f.streak > 1 && (
+                      <span className="ml-1.5 text-xs text-orange-300">🔥{f.streak}</span>
+                    )}
                   </span>
                   <span className="block text-xs text-white/40 truncate">@{f.username}</span>
                 </span>
@@ -283,6 +286,7 @@ export default function FriendsPage() {
                   <FiMoreHorizontal size={16} />
                 </button>
               </div>
+              {flags.wins_and_streaks && <WinTally friend={f} />}
               {confirmRemove === f.user_id && (
                 <div className="flex items-center justify-end gap-2 pt-2">
                   <button

@@ -9,7 +9,7 @@ import { getSupabase, supabaseConfigured } from "./supabase";
  * Admins flip them in the dashboard. Until they load, or if they can't be
  * loaded, every flag is off, so nothing flashes on and then off.
  */
-const DEFAULTS: Record<string, boolean> = { live_games: false, daily_reminders: false, nudges: false, character_store: false, online_count: false };
+const DEFAULTS: Record<string, boolean> = { live_games: false, daily_reminders: false, nudges: false, character_store: false, online_count: false, wins_and_streaks: false, streak_reminders: false };
 
 /** Only signed-in players can read flags, so what was loaded belongs to one user (or to nobody). */
 interface Loaded {

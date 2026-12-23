@@ -3,6 +3,8 @@
 //   CRON (hourly, header x-cron-secret):  { action: "daily_reminders" }
 //     Players whose local time is 9am and who haven't played today's
 //     challenge get one reminder. Behind the daily_reminders flag.
+//     The same run warns players whose streak of 2+ days is about to end
+//     (evening, their time). Behind the streak_reminders flag.
 //   PLAYER (Authorization: their token):  { action: "nudge", friend_id }
 //     Nudge a friend who hasn't played today. One per friend per day,
 //     behind the nudges flag.
@@ -211,6 +213,42 @@ async function sendAll(admin: SupabaseClient, devices: Device[], m: Message) {
   return tally;
 }
 
+type Reminder = Device & { user_id: string };
+type DailyReminder = Reminder & { friends_played: number };
+type StreakReminder = Reminder & { streak: number; hours_left: number };
+
+/** Claims one kind of reminder and sends it. Returns the tally, or null if it failed. */
+async function sendReminders<R extends Reminder>(
+  admin: SupabaseClient,
+  claim: string,
+  args: Record<string, unknown>,
+  message: (row: R) => Message,
+) {
+  try {
+    const { data, error } = await admin.rpc(claim, args);
+    if (error) throw error;
+    const rows = (data ?? []) as R[];
+    // Devices that get the same text are sent together.
+    const batches = new Map<string, { message: Message; devices: Device[] }>();
+    for (const r of rows) {
+      const m = message(r);
+      const key = JSON.stringify(m);
+      const batch = batches.get(key) ?? { message: m, devices: [] };
+      batch.devices.push(r);
+      batches.set(key, batch);
+    }
+    const totals: Record<string, number> = { sent: 0, gone: 0, failed: 0, skipped: 0 };
+    for (const b of batches.values()) {
+      const t = await sendAll(admin, b.devices, b.message);
+      for (const k of Object.keys(totals)) totals[k] += t[k];
+    }
+    return { players: new Set(rows.map((r) => r.user_id)).size, ...totals };
+  } catch (err) {
+    console.error(`${claim} failed:`, err);
+    return null;
+  }
+}
+
 // ------------------------------------------------------------ handler
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -227,27 +265,23 @@ Deno.serve(async (req) => {
     if (!cronSecret || sentSecret !== cronSecret) return json({ error: "Bad cron secret" }, 401);
     if (body.action !== "daily_reminders") return json({ error: "Unknown cron action" }, 400);
 
-    const { data, error } = await admin.rpc("claim_daily_reminders", { p_hour: 9 });
-    if (error) {
-      console.error("claim_daily_reminders failed:", error);
-      return json({ error: "Couldn't load reminders" }, 500);
-    }
-    const rows = (data ?? []) as (Device & { user_id: string; friends_played: number })[];
-    // Same text for every device of a player; group so each player gets one message.
-    const byText = new Map<string, Device[]>();
-    for (const r of rows) {
-      const text = r.friends_played > 0
-        ? `${r.friends_played} ${r.friends_played === 1 ? "friend has" : "friends have"} played. Can you beat them?`
-        : "Same letters for everyone. One run, 60 seconds.";
-      byText.set(text, [...(byText.get(text) ?? []), r]);
-    }
-    const totals: Record<string, number> = { sent: 0, gone: 0, failed: 0, skipped: 0 };
-    for (const [text, devices] of byText) {
-      const t = await sendAll(admin, devices, { title: "Today's Zaggle is live ⚡", body: text, url: "/daily" });
-      for (const k of Object.keys(totals)) totals[k] += t[k];
-    }
-    console.log("daily reminders:", JSON.stringify({ players: new Set(rows.map((r) => r.user_id)).size, ...totals }));
-    return json({ players: new Set(rows.map((r) => r.user_id)).size, ...totals });
+    // Two independent kinds: one failing must not hold back the other.
+    const [daily, streaks] = await Promise.all([
+      sendReminders(admin, "claim_daily_reminders", { p_hour: 9 }, (r: DailyReminder) => ({
+        title: "Today's Zaggle is live ⚡",
+        body: r.friends_played > 0
+          ? `${r.friends_played} ${r.friends_played === 1 ? "friend has" : "friends have"} played. Can you beat them?`
+          : "Same letters for everyone. One run, 60 seconds.",
+        url: "/daily",
+      })),
+      sendReminders(admin, "claim_streak_reminders", {}, (r: StreakReminder) => ({
+        title: `🔥 Your ${r.streak}-day streak ends in ${r.hours_left}h`,
+        body: "One 60-second run keeps it alive.",
+        url: "/daily",
+      })),
+    ]);
+    console.log("reminders:", JSON.stringify({ daily, streaks }));
+    return json({ daily, streaks }, daily && streaks ? 200 : 500);
   }
 
   // ---- nudge (signed-in player)

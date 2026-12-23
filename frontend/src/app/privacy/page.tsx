@@ -17,10 +17,10 @@ export default function PrivacyPage() {
           friend adds you by phone number, they aren&apos;t told whether the number has an account.
         </li>
         <li><b>Display name, username and character</b>: shown to other players on leaderboards, in games and to friends.</li>
-        <li><b>Game activity</b>: words played, scores, streaks and daily challenge results, used for scoring and leaderboards.</li>
+        <li><b>Game activity</b>: words played, scores, streaks, wins and daily challenge results, used for scoring and leaderboards. Friends can see your streaks and how many days and weeks you&apos;ve won.</li>
         <li><b>Friends</b>: who you&apos;ve added, plus friend requests, nudges, reports and blocks.</li>
         <li><b>Purchases</b>: which items you own. Payments are processed by Apple, Google or Stripe; we never see your card details.</li>
-        <li><b>Push notification token</b>: if you turn on reminders, so we can send daily challenge reminders and nudges from friends.</li>
+        <li><b>Push notification token</b>: if you turn on reminders, so we can send daily challenge reminders, streak warnings and nudges from friends.</li>
       </ul>
 
       <h2>Who we share it with</h2>

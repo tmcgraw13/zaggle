@@ -21,6 +21,8 @@ import {
 import type { Player } from "@/models/player";
 import { logEvent } from "@/lib/events";
 import { useFlags } from "@/lib/flags";
+import { isAtRisk, nextTier, streakTier, URGENT_MS } from "@/lib/streaks";
+import StreakFlame from "@/components/social/StreakFlame";
 import NudgeButton from "@/components/social/NudgeButton";
 import { enablePush, pushState, type PushState } from "@/lib/push";
 
@@ -207,6 +209,40 @@ function NextDrop() {
   return <span className="tabular-nums">{formatCountdown(nextDropAt(new Date(now)).getTime() - now)}</span>;
 }
 
+/** Your streak before a run: a warning if it's about to end, and how far the next flame is. */
+function StreakStatus({ daily }: { daily: DailyStatus }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const msLeft = nextDropAt(new Date(now)).getTime() - now;
+  const atRisk = isAtRisk(daily);
+  const next = nextTier(daily.streak);
+  const toGo = next ? next.days - daily.streak : 0;
+  return (
+    <div className="flex items-center gap-3 pt-1">
+      <StreakFlame days={daily.streak} />
+      <div className="text-sm">
+        <p
+          className={`font-bold ${
+            atRisk && msLeft < URGENT_MS ? "text-rose-300 animate-urgent" : "text-orange-300"
+          }`}
+        >
+          {atRisk
+            ? `Your ${daily.streak}-day streak ends in ${formatCountdown(msLeft)}`
+            : `${daily.streak}-day streak. Keep it going!`}
+        </p>
+        {next && (
+          <p className="text-white/45 text-xs">
+            {toGo} more {toGo === 1 ? "day" : "days"} to {next.name}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function NotReady() {
   return (
     <>
@@ -234,6 +270,7 @@ function Intro({
 }) {
   const played = friends.filter((f) => f.played_today && !f.is_me);
   const nudge = useNudge();
+  const flags = useFlags();
   return (
     <>
       <Header
@@ -249,9 +286,12 @@ function Intro({
         <Rule n="1" text="Same letters for everyone today." />
         <Rule n="2" text="One 60-second run. Make it count." />
         <Rule n="3" text="Chain words within 8 seconds for up to 3x." />
-        {daily.streak > 0 && (
-          <p className="text-sm text-orange-300 font-bold pt-1">🔥 {daily.streak}-day streak. Keep it going!</p>
-        )}
+        {daily.streak > 0 &&
+          (flags.wins_and_streaks ? (
+            <StreakStatus daily={daily} />
+          ) : (
+            <p className="text-sm text-orange-300 font-bold pt-1">🔥 {daily.streak}-day streak. Keep it going!</p>
+          ))}
       </div>
 
       <button onClick={onStart} disabled={starting} className="btn-zap w-full text-xl py-5">
@@ -288,6 +328,8 @@ function Results({ daily, friends }: { daily: DailyStatus; friends: LeaderRow[] 
   const playedFriends = friends.filter((f) => f.played_today);
   const beat = me ? playedFriends.filter((f) => !f.is_me && f.score < me.score).length : 0;
   const nudge = useNudge();
+  const fancyStreaks = useFlags().wins_and_streaks;
+  const tier = streakTier(daily.streak);
 
   const share = async () => {
     const origin = process.env.NEXT_PUBLIC_SHARE_ORIGIN || window.location.origin;
@@ -313,8 +355,25 @@ function Results({ daily, friends }: { daily: DailyStatus; friends: LeaderRow[] 
         <div className="grid grid-cols-3 gap-2 mt-5">
           <Stat value={daily.rank ? `#${daily.rank}` : "–"} label={`of ${daily.players}`} />
           <Stat value={daily.words.length} label="words" />
-          <Stat value={daily.streak > 0 ? `🔥${daily.streak}` : "–"} label="streak" />
+          <Stat
+            value={
+              daily.streak === 0 ? "–" : fancyStreaks ? <StreakFlame days={daily.streak} /> : `🔥${daily.streak}`
+            }
+            label="streak"
+          />
         </div>
+        {fancyStreaks && daily.best_streak > 1 && (
+          <p className="text-sm text-white/50 mt-4">
+            {tier.name && <span className="font-black text-orange-300">{tier.name}! </span>}
+            {daily.streak >= daily.best_streak ? (
+              "This is your best streak yet."
+            ) : (
+              <>
+                Best streak <span className="font-black text-white">{daily.best_streak} days</span>
+              </>
+            )}
+          </p>
+        )}
         {daily.best_word && (
           <p className="text-sm text-white/50 mt-4">
             Best word <span className="font-black text-white tracking-wider">{daily.best_word}</span>
@@ -399,10 +458,10 @@ function ReminderOptIn() {
   useEffect(() => {
     pushState().then(setState).catch(() => setState("unsupported"));
   }, []);
-  if (!flags.daily_reminders || state !== "prompt") return null;
+  if (!(flags.daily_reminders || flags.streak_reminders) || state !== "prompt") return null;
   return (
     <button onClick={async () => setState(await enablePush())} className="btn-grape w-full">
-      🔔 Remind me when new letters drop
+      {flags.daily_reminders ? "🔔 Remind me when new letters drop" : "🔔 Warn me before my streak ends"}
     </button>
   );
 }

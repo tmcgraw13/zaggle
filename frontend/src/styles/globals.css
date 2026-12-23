@@ -131,6 +131,27 @@ body {
   animation: fade-up 0.4s ease-out both;
 }
 
+/* Streak flames, and the warning when one is about to end */
+@keyframes flicker {
+  0%, 100% { transform: scale(1) rotate(-3deg); }
+  30% { transform: scale(1.14, 1.2) rotate(3deg); }
+  60% { transform: scale(0.96, 1.06) rotate(-2deg); }
+}
+.animate-flicker {
+  animation: flicker 1.4s ease-in-out infinite;
+  transform-origin: 50% 90%;
+}
+@keyframes urgent {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.75; }
+}
+.animate-urgent {
+  animation: urgent 2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-flicker, .animate-urgent { animation: none; }
+}
+
 /* Small utility additions */
 @layer utilities {
   .text-balance {

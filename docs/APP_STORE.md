@@ -36,7 +36,7 @@ DAILY CHALLENGE
 FRIENDS AND LEADERBOARDS
 • Add friends by username or phone number
 • Daily and weekly leaderboards, plus a friends-only ranking
-• Keep your streak alive, and nudge friends who haven't played yet
+• Build a streak, rack up daily and weekly wins, and nudge friends who haven't played yet
 
 PLAY LIVE
 • Start a room and share the code, and race friends in real time
@@ -85,7 +85,7 @@ tracking**, purpose **App Functionality**.
 | Identifiers | User ID | Account, username |
 | Identifiers | Device ID | Push notification token |
 | User Content | Other User Content | Display name shown to other players |
-| User Content | Gameplay Content | Words, scores, streaks |
+| User Content | Gameplay Content | Words, scores, streaks, wins |
 | Purchases | Purchase History | Owned characters |
 
 Not collected: location, contacts, email, health, browsing, ads data, crash
