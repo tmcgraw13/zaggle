@@ -7,7 +7,7 @@ import { FiRefreshCw } from "react-icons/fi";
 import SignIn from "@/components/auth/SignIn";
 import { useAuth } from "@/components/auth/AuthProvider";
 import LeaderList from "@/components/social/LeaderList";
-import { leaderboard, type LeaderRow } from "@/lib/social";
+import { dailyStatus, leaderboard, type LeaderRow } from "@/lib/social";
 
 type Tab = "today" | "week" | "friends";
 
@@ -32,11 +32,16 @@ function Leaderboards() {
   const [tab, setTab] = useState<Tab>(TABS.some((t) => t.id === initial) ? initial : "today");
   const [rows, setRows] = useState<LeaderRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [canPlay, setCanPlay] = useState(false); // off until known, so the button doesn't flash
 
   const load = useCallback(async () => {
     if (status !== "ready") return;
     setRows(null);
     setError(null);
+    // Each player gets one run a day; a run still in progress can be resumed.
+    dailyStatus()
+      .then((d) => setCanPlay(!d.played || d.in_progress))
+      .catch(() => setCanPlay(true));
     try {
       setRows(await leaderboard(tab));
     } catch (e) {
@@ -105,9 +110,11 @@ function Leaderboards() {
           Add friends to compete
         </Link>
       )}
-      <Link href="/daily" className="btn-zap w-full">
-        Play today&apos;s challenge
-      </Link>
+      {canPlay && (
+        <Link href="/daily" className="btn-zap w-full">
+          Play today&apos;s challenge
+        </Link>
+      )}
     </div>
   );
 }
