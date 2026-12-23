@@ -16,6 +16,7 @@ export default function LeaderList({
   secondary,
   pendingAction,
   empty = "Nobody here yet.",
+  canReport,
   onChanged,
 }: {
   rows: LeaderRow[];
@@ -25,10 +26,12 @@ export default function LeaderList({
   /** Shown instead of pendingLabel on rows of players who haven't played (e.g. a nudge button). */
   pendingAction?: (row: LeaderRow) => React.ReactNode;
   empty?: string;
+  /** Rows that open report / block when tapped. None by default: friends are reported from the Friends page. */
+  canReport?: (row: LeaderRow) => boolean;
   /** Called after the player blocks someone from this list. */
   onChanged?: () => void;
 }) {
-  // Tapping another player opens report / block.
+  // The player whose report / block sheet is open.
   const [selected, setSelected] = useState<LeaderRow | null>(null);
   if (rows.length === 0) return <p className="text-white/40 text-center py-10 font-semibold">{empty}</p>;
 
@@ -41,6 +44,7 @@ export default function LeaderList({
         // A gap before the caller's row when they're outside the top 50.
         const gap = i > 0 && r.rank - rows[i - 1].rank > 1;
         const sub = secondary?.(r);
+        const reportable = !r.is_me && !!canReport?.(r);
         return (
           <li key={r.user_id}>
             {gap && <div className="text-center text-white/25 text-xs font-bold py-1">• • •</div>}
@@ -56,12 +60,12 @@ export default function LeaderList({
                 <PlayerIcon icon={r.icon} />
               </span>
               <span
-                className={`flex-1 min-w-0 ${r.is_me ? "" : "cursor-pointer"}`}
-                role={r.is_me ? undefined : "button"}
-                tabIndex={r.is_me ? undefined : 0}
-                aria-label={r.is_me ? undefined : `Report or block ${r.display_name}`}
-                onClick={r.is_me ? undefined : () => setSelected(r)}
-                onKeyDown={r.is_me ? undefined : (e) => e.key === "Enter" && setSelected(r)}
+                className={`flex-1 min-w-0 ${reportable ? "cursor-pointer" : ""}`}
+                role={reportable ? "button" : undefined}
+                tabIndex={reportable ? 0 : undefined}
+                aria-label={reportable ? `Report or block ${r.display_name}` : undefined}
+                onClick={reportable ? () => setSelected(r) : undefined}
+                onKeyDown={reportable ? (e) => e.key === "Enter" && setSelected(r) : undefined}
               >
                 <span className="block font-bold truncate">
                   {r.display_name}

@@ -13,7 +13,7 @@ export default function SupportPage() {
       <h2>Common questions</h2>
       <ul>
         <li><b>I didn&apos;t get a sign-in code.</b> Check the number, wait a minute, and request a new code.</li>
-        <li><b>How do I report or block someone?</b> Tap their name on a leaderboard, or use ⋯ next to a friend.</li>
+        <li><b>How do I report or block someone?</b> For a friend, use ⋯ next to their name on the Friends page. For anyone else, tap their name on a leaderboard.</li>
         <li><b>When does the daily challenge change?</b> Every day at 4am Eastern.</li>
         <li><b>How do I delete my account?</b> Open the account menu and choose Delete account.</li>
       </ul>
