@@ -460,7 +460,7 @@ function ReminderOptIn() {
   }, []);
   if (!(flags.daily_reminders || flags.streak_reminders) || state !== "prompt") return null;
   return (
-    <button onClick={async () => setState(await enablePush())} className="btn-grape w-full">
+    <button onClick={() => enablePush().then(setState).catch(() => setState("prompt"))} className="btn-grape w-full">
       {flags.daily_reminders ? "🔔 Remind me when new letters drop" : "🔔 Warn me before my streak ends"}
     </button>
   );

@@ -307,6 +307,14 @@ Deno.serve(async (req) => {
     body: "Today's Zaggle is waiting. Can you beat their score?",
     url: "/daily",
   });
-  // The nudge counts even if their phone can't be reached; the app shows it as sent.
+  if (tally.sent === 0) {
+    // Nothing was delivered, so give today's nudge back and say so.
+    console.error("nudge reached no device:", JSON.stringify(tally));
+    const { data: day, error: dayError } = await admin.rpc("challenge_day");
+    const releaseError = dayError ??
+      (await admin.from("nudges").delete().match({ from_user: user.id, to_user: body.friend_id, day })).error;
+    if (releaseError) console.error("nudge release failed:", releaseError);
+    return json({ result: "unreachable", ...tally });
+  }
   return json({ result: "ok", ...tally });
 });

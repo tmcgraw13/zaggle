@@ -8,6 +8,7 @@ const RESULT: Record<string, string> = {
   ok: "Nudged!",
   already_nudged: "Nudged!",
   already_played: "Played",
+  unreachable: "Not delivered",
 };
 
 /** "Nudge" a friend who hasn't played today: one push per friend per day. */

@@ -10,6 +10,7 @@ import type { IconType as FeatherIcon } from "react-icons";
 import Sheet from "./Sheet";
 import CharacterPicker from "./CharacterPicker";
 import CustomAvatarSection from "./CustomAvatarSection";
+import NotificationsRow from "./NotificationsRow";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import { useAuth } from "./auth/AuthProvider";
 import { IconType } from "@/utils/randomIcon";
@@ -99,6 +100,7 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
               <CustomAvatarSection request={request} open={flags.avatar_requests} onUse={setIcon} />
             </Fold>
           )}
+          {(flags.daily_reminders || flags.streak_reminders || flags.nudges) && <NotificationsRow />}
           <RowLink href="/friends" icon={FiUsers} title="Friends" onClick={onClose} />
           {(flags.character_store || ownsLimited || isAdmin) && (
             <RowLink href="/characters" icon={FiStar} title="Limited editions" onClick={onClose} />
