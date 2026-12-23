@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { FiRefreshCw, FiTrash2 } from "react-icons/fi";
+import { FiEye, FiEyeOff, FiRefreshCw, FiTrash2 } from "react-icons/fi";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { getSupabase } from "@/lib/supabase";
+import { readClipboardText } from "@/lib/clipboard";
 import BarChart from "@/components/admin/BarChart";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 
@@ -55,6 +56,12 @@ interface AiKey {
   last_check_ok: boolean | null;
   last_check_note: string | null;
   created_at: string;
+}
+
+/** A provider key set as an Edge Function secret (`make secrets-prod`) instead of in this panel. */
+interface AiSecret {
+  provider: Provider;
+  key_hint: string;
 }
 
 interface AiFeature {
@@ -144,6 +151,7 @@ function AdminDashboard() {
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [dailyStats, setDailyStats] = useState<DailyStat[]>([]);
   const [keys, setKeys] = useState<AiKey[]>([]);
+  const [secrets, setSecrets] = useState<AiSecret[] | null>(null); // null until known
   const [features, setFeatures] = useState<AiFeature[]>([]);
   const [models, setModels] = useState<AiModel[]>([]);
   const [keyUsage, setKeyUsage] = useState<Record<string, { calls: number; cost: number }>>({});
@@ -154,6 +162,10 @@ function AdminDashboard() {
     setLoading(true);
     setError(null);
     const supabase = getSupabase();
+    // Not awaited with the rest: a slow function shouldn't hold up the page.
+    supabase.functions
+      .invoke("ai-keys", { body: { action: "secrets" } })
+      .then(({ data }) => setSecrets((data as { secrets?: AiSecret[] } | null)?.secrets ?? null));
     const [dash, fl, ch, ks, fs, ku, ds, ms] = await Promise.all([
       supabase.rpc("admin_dashboard", { days: 30 }),
       supabase.from("feature_flags").select("key, enabled, description, updated_at").order("key"),
@@ -271,7 +283,7 @@ function AdminDashboard() {
         {/* AI keys + features */}
         <section className="space-y-3">
           <h2 className="label">AI keys</h2>
-          <KeysPanel keys={keys} usage={keyUsage} onChanged={load} />
+          <KeysPanel keys={keys} secrets={secrets ?? []} usage={keyUsage} onChanged={load} />
         </section>
 
         <section className="space-y-3">
@@ -284,6 +296,7 @@ function AdminDashboard() {
               key={f.feature}
               feature={f}
               keys={keys}
+              secrets={secrets}
               models={models}
               onModelsChanged={load}
               onChange={(next) => setFeatures((all) => all.map((x) => (x.feature === next.feature ? next : x)))}
@@ -432,17 +445,59 @@ function Switch({ on, label, onClick, disabled }: { on: boolean; label: string; 
   );
 }
 
+function SecretCard({ secret }: { secret: AiSecret }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; note: string } | null>(null);
+
+  const test = async () => {
+    setBusy(true);
+    const { data, error } = await getSupabase().functions.invoke("ai-keys", {
+      body: { action: "test", provider: secret.provider },
+    });
+    setBusy(false);
+    setResult(error || !data ? { ok: false, note: "The test couldn't run" } : (data as { ok: boolean; note: string }));
+  };
+
+  return (
+    <div className="glass !rounded-2xl p-4 space-y-3">
+      <div>
+        <p className="font-bold truncate">
+          Function secret <span className="font-mono text-white/40 text-sm font-normal">{secret.key_hint}</span>{" "}
+          <span className="chip bg-white/10 text-white/60 align-middle">{PROVIDER_NAME[secret.provider]}</span>
+        </p>
+        <p className="text-xs mt-1">
+          {!result ? (
+            <span className="chip bg-white/10 text-white/60">• not tested</span>
+          ) : result.ok ? (
+            <span className="chip bg-zap/15 text-zap">✓ {result.note}</span>
+          ) : (
+            <span className="chip bg-amber-300/15 text-amber-300">! {result.note}</span>
+          )}
+        </p>
+        <p className="text-white/40 text-xs mt-1">Set on the server, so it can&apos;t be changed or deleted here.</p>
+      </div>
+      <button className="btn-ghost py-2 px-4 text-sm" disabled={busy} onClick={test}>
+        {busy ? "Testing…" : "Test"}
+      </button>
+    </div>
+  );
+}
+
 function KeysPanel({
   keys,
+  secrets,
   usage,
   onChanged,
 }: {
   keys: AiKey[];
+  secrets: AiSecret[];
   usage: Record<string, { calls: number; cost: number }>;
   onChanged: () => void;
 }) {
   const [label, setLabel] = useState("");
   const [secret, setSecret] = useState("");
+  const [showSecret, setShowSecret] = useState(false);
+  const [pasteError, setPasteError] = useState<string | null>(null);
   const [provider, setProvider] = useState<Provider>("anthropic");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -457,6 +512,17 @@ function KeysPanel({
     onChanged();
   };
 
+  const paste = async () => {
+    setPasteError(null);
+    try {
+      const text = (await readClipboardText()).trim();
+      if (text) setSecret(text);
+      else setPasteError("There's no text on the clipboard. Copy the key first.");
+    } catch {
+      setPasteError("Couldn't read the clipboard. Copy the key again, then allow pasting if you're asked.");
+    }
+  };
+
   const add = (e: React.FormEvent) => {
     e.preventDefault();
     if (!label.trim() || !secret.trim()) return;
@@ -467,6 +533,7 @@ function KeysPanel({
       if (error || !id) return { error };
       setLabel("");
       setSecret("");
+      setShowSecret(false);
       const { error: testError } = await supabase.functions.invoke("ai-keys", { body: { action: "test", key_id: id } });
       return { error: testError ? { message: "Saved, but the test couldn't run. Press Test to retry." } : null };
     });
@@ -543,6 +610,10 @@ function KeysPanel({
         );
       })}
 
+      {secrets.map((s) => (
+        <SecretCard key={s.provider} secret={s} />
+      ))}
+
       {envUsage && (
         <p className="text-white/40 text-xs tabular-nums">
           Function secrets (ANTHROPIC_API_KEY / OPENAI_API_KEY) this month: {envUsage.calls} calls · {usd(envUsage.cost)}
@@ -570,15 +641,32 @@ function KeysPanel({
           maxLength={40}
           onChange={(e) => setLabel(e.target.value)}
         />
-        <input
-          className="field !text-base font-mono"
-          type="password"
-          placeholder={provider === "anthropic" ? "sk-ant-…" : "sk-…"}
-          value={secret}
-          onChange={(e) => setSecret(e.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-        />
+        <div className="flex items-center gap-2">
+          <input
+            className="field !text-base font-mono flex-1 min-w-0"
+            type={showSecret ? "text" : "password"}
+            aria-label="API key"
+            placeholder={provider === "anthropic" ? "sk-ant-…" : "sk-…"}
+            value={secret}
+            onChange={(e) => setSecret(e.target.value)}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+          <button
+            type="button"
+            className="icon-btn shrink-0"
+            aria-label={showSecret ? "Hide key" : "Show key"}
+            onClick={() => setShowSecret((v) => !v)}
+          >
+            {showSecret ? <FiEyeOff /> : <FiEye />}
+          </button>
+          <button type="button" className="icon-btn !w-auto px-4 shrink-0 text-sm font-bold" onClick={paste}>
+            Paste
+          </button>
+        </div>
+        {pasteError && <p className="text-amber-300 text-xs">{pasteError}</p>}
         <button type="submit" className="btn-zap w-full py-3" disabled={!label.trim() || !secret.trim() || !!busy}>
           {busy === "add" ? "Saving and testing…" : "Save and test key"}
         </button>
@@ -590,12 +678,14 @@ function KeysPanel({
 function FeatureRow({
   feature,
   keys,
+  secrets,
   models,
   onChange,
   onModelsChanged,
 }: {
   feature: AiFeature;
   keys: AiKey[];
+  secrets: AiSecret[] | null;
   models: AiModel[];
   onChange: (f: AiFeature) => void;
   onModelsChanged: () => void;
@@ -617,45 +707,74 @@ function FeatureRow({
     else if (data) onChange(data as AiFeature);
   };
 
-  const selectedKey = keys.find((k) => k.id === feature.key_id);
+  // A function secret picked before any of its provider's models: saved once a model is chosen.
+  const [pendingSecret, setPendingSecret] = useState<Provider | null>(null);
+  const selectedKey = pendingSecret ? undefined : keys.find((k) => k.id === feature.key_id);
   const currentModel = models.find((m) => m.model === feature.model);
-  // With a key picked, only that provider's models make sense.
+  // No key_id means the function secret for the model's provider.
+  const secretProvider = pendingSecret ?? (feature.key_id ? undefined : currentModel?.provider);
+  const provider = selectedKey?.provider ?? secretProvider;
+  const secretMissing = !!secretProvider && !!secrets && !secrets.some((s) => s.provider === secretProvider);
+  const secretChoices = (["anthropic", "openai"] as Provider[]).filter(
+    (p) => p === secretProvider || secrets?.some((s) => s.provider === p)
+  );
+  // Only the chosen key's provider makes sense.
   const choices = models.filter(
-    (m) => (m.selectable || m.model === feature.model) && (!selectedKey || m.provider === selectedKey.provider)
+    (m) => (m.selectable || m.model === feature.model) && (!provider || m.provider === provider)
   );
 
   // Everything the selected key can use, so a model can be picked here directly.
   const [available, setAvailable] = useState<string[]>([]);
+  const [listFailed, setListFailed] = useState(false);
+  const usableKeyId = selectedKey?.enabled ? selectedKey.id : undefined;
+  const usableSecret = secrets?.find((s) => s.provider === secretProvider)?.provider;
   useEffect(() => {
     setAvailable([]);
-    if (!selectedKey?.enabled) return;
+    setListFailed(false);
+    if (!usableKeyId && !usableSecret) return;
+    let stale = false; // the key was changed before this list arrived
     getSupabase()
-      .functions.invoke("ai-keys", { body: { action: "models", key_id: selectedKey.id } })
-      .then(({ data }) => setAvailable((data as { models?: string[] } | null)?.models ?? []));
-  }, [selectedKey?.id, selectedKey?.enabled]);
+      .functions.invoke("ai-keys", {
+        body: { action: "models", ...(usableKeyId ? { key_id: usableKeyId } : { provider: usableSecret }) },
+      })
+      .then(({ data, error }) => {
+        if (stale) return;
+        setAvailable((data as { models?: string[] } | null)?.models ?? []);
+        setListFailed(!!error);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [usableKeyId, usableSecret]);
   const extra = available.filter((id) => !models.some((m) => m.model === id));
   const currentValid = choices.some((m) => m.model === feature.model);
 
   // Picking a model that isn't in AI models & prices yet adds it (prices 0 until set below).
   const pickModel = async (id: string) => {
     if (!id) return;
-    if (!models.some((m) => m.model === id) && selectedKey) {
+    if (!models.some((m) => m.model === id) && provider) {
       setBusy(true);
       const { error } = await getSupabase()
         .from("ai_models")
-        .insert({ model: id, provider: selectedKey.provider, label: id });
+        .insert({ model: id, provider, label: id });
       setBusy(false);
       if (error) return setError(error.message);
       onModelsChanged();
     }
-    update({ model: id });
+    await update(pendingSecret ? { key_id: null, model: id } : { model: id });
+    setPendingSecret(null);
   };
 
-  const pickKey = (keyId: string) => {
-    const key = keys.find((k) => k.id === keyId);
-    const patch: Partial<AiFeature> = { key_id: keyId || null };
-    if (key && currentModel?.provider !== key.provider) {
-      const first = models.find((m) => m.provider === key.provider && m.selectable);
+  // value is a key's id, or "secret:<provider>" for a function secret.
+  const pickKey = (value: string) => {
+    const key = keys.find((k) => k.id === value);
+    const nextProvider = key?.provider ?? (value.replace("secret:", "") as Provider);
+    const patch: Partial<AiFeature> = { key_id: key?.id ?? null };
+    setPendingSecret(null);
+    if (currentModel?.provider !== nextProvider) {
+      const first = models.find((m) => m.provider === nextProvider && m.selectable);
+      // A function secret is chosen through its model's provider, so it needs one.
+      if (!first && !key) return setPendingSecret(nextProvider);
       if (first) patch.model = first.model;
     }
     update(patch);
@@ -675,11 +794,19 @@ function FeatureRow({
           <span className="label">Key</span>
           <select
             className="field !text-sm !py-2.5"
-            value={feature.key_id ?? ""}
+            value={selectedKey?.id ?? (secretProvider ? `secret:${secretProvider}` : "")}
             disabled={busy}
             onChange={(e) => pickKey(e.target.value)}
           >
-            <option value="">Function secret (ANTHROPIC_API_KEY / OPENAI_API_KEY)</option>
+            {!selectedKey && !secretProvider && <option value="" disabled>Choose a key…</option>}
+            {secretChoices.map((p) => {
+              const hint = secrets?.find((s) => s.provider === p)?.key_hint;
+              return (
+                <option key={p} value={`secret:${p}`}>
+                  {PROVIDER_NAME[p]} · Function secret{hint ? ` ${hint}` : secrets ? " (not set)" : ""}
+                </option>
+              );
+            })}
             {keys.map((k) => (
               <option key={k.id} value={k.id}>
                 {PROVIDER_NAME[k.provider]} · {k.label} {k.key_hint}{k.enabled ? "" : " (disabled)"}
@@ -722,6 +849,17 @@ function FeatureRow({
         <p className="text-amber-300 text-xs">
           ! {currentModel.label} is an {PROVIDER_NAME[currentModel.provider]} model but this key is for {PROVIDER_NAME[selectedKey.provider]}, so this feature won&apos;t run until you pick a matching model.
         </p>
+      )}
+      {pendingSecret && !secretMissing && (
+        <p className="text-amber-300 text-xs">Choose a model to finish switching to the {PROVIDER_NAME[pendingSecret]} function secret.</p>
+      )}
+      {secretMissing && secretProvider && (
+        <p className="text-amber-300 text-xs">
+          ! No {PROVIDER_NAME[secretProvider]} function secret is set, so this feature can&apos;t make AI calls. Pick another key or add one above.
+        </p>
+      )}
+      {listFailed && (
+        <p className="text-amber-300 text-xs">! Couldn&apos;t load this key&apos;s other models. Test the key under AI keys.</p>
       )}
       {selectedKey && !selectedKey.enabled && (
         <p className="text-amber-300 text-xs">! The selected key is disabled, so this feature won&apos;t make AI calls.</p>

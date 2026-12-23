@@ -1,7 +1,11 @@
-// Admin-only: check that a stored Anthropic or OpenAI key works.
+// Admin-only: check that an Anthropic or OpenAI key works and see what it can use.
 //
 // POST { action: "test", key_id: "<uuid>" }    check the key works
 // POST { action: "models", key_id: "<uuid>" }  chat models the key can use (for the admin's model picker)
+// POST { action: "secrets" }                   which providers have a function secret set (last 4 characters only)
+//
+// "test" and "models" also take { provider: "openai" | "anthropic" } instead of key_id,
+// for the function secrets (OPENAI_API_KEY / ANTHROPIC_API_KEY).
 //
 // Uses each provider's Models API (no tokens are billed) and records the result on the
 // key row so the admin panel can show a green/red status.
@@ -13,6 +17,10 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+type Provider = "anthropic" | "openai";
+const SECRET_NAME: Record<Provider, string> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" };
+const isProvider = (v: unknown): v is Provider => v === "anthropic" || v === "openai";
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
@@ -34,20 +42,39 @@ Deno.serve(async (req) => {
   if (!adminRow) return json({ error: "Admins only" }, 403);
 
   const body = await req.json().catch(() => ({}));
-  if ((body.action !== "test" && body.action !== "models") || typeof body.key_id !== "string") {
-    return json({ error: "Expected { action: 'test' | 'models', key_id }" }, 400);
+  if (body.action === "secrets") {
+    const secrets = (["anthropic", "openai"] as Provider[]).flatMap((provider) => {
+      const value = Deno.env.get(SECRET_NAME[provider]);
+      return value ? [{ provider, key_hint: `…${value.slice(-4)}` }] : [];
+    });
+    return json({ secrets });
+  }
+  const fromSecret = body.key_id === undefined && isProvider(body.provider);
+  if ((body.action !== "test" && body.action !== "models") || (!fromSecret && typeof body.key_id !== "string")) {
+    return json({ error: "Expected { action: 'test' | 'models', key_id | provider } or { action: 'secrets' }" }, 400);
   }
 
-  const { data: apiKey, error } = await admin.rpc("get_ai_key", { p_key_id: body.key_id });
-  if (error || !apiKey) return json({ error: "Key not found" }, 404);
+  let provider: Provider;
+  let apiKey: string;
+  if (fromSecret) {
+    provider = body.provider;
+    apiKey = Deno.env.get(SECRET_NAME[provider]) ?? "";
+    if (!apiKey) return json({ error: `${SECRET_NAME[provider]} isn't set` }, 404);
+  } else {
+    const { data: stored, error } = await admin.rpc("get_ai_key", { p_key_id: body.key_id });
+    if (error || !stored) return json({ error: "Key not found" }, 404);
+    const { data: keyRow } = await admin.from("ai_keys").select("provider").eq("id", body.key_id).maybeSingle();
+    provider = keyRow?.provider === "openai" ? "openai" : "anthropic";
+    apiKey = stored as string;
+  }
 
-  const { data: keyRow } = await admin.from("ai_keys").select("provider").eq("id", body.key_id).maybeSingle();
   if (body.action === "models") {
-    const models = keyRow?.provider === "openai" ? await openAIChatModels(apiKey as string) : await anthropicModels(apiKey as string);
+    const models = provider === "openai" ? await openAIChatModels(apiKey) : await anthropicModels(apiKey);
     return models ? json({ models }) : json({ error: "Couldn't list models with this key" }, 502);
   }
-  const result = keyRow?.provider === "openai" ? await testOpenAI(apiKey as string) : await testAnthropic(apiKey as string);
-  const { ok, note } = result;
+  const { ok, note } = provider === "openai" ? await testOpenAI(apiKey) : await testAnthropic(apiKey);
+  // Function secrets have no row to record the result on.
+  if (fromSecret) return json({ ok, note });
 
   await admin
     .from("ai_keys")
