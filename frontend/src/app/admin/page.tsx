@@ -62,6 +62,9 @@ interface AiKey {
 interface AiSecret {
   provider: Provider;
   key_hint: string;
+  last_checked_at: string | null;
+  last_check_ok: boolean | null;
+  last_check_note: string | null;
 }
 
 interface AiFeature {
@@ -447,7 +450,13 @@ function Switch({ on, label, onClick, disabled }: { on: boolean; label: string; 
 
 function SecretCard({ secret }: { secret: AiSecret }) {
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; note: string } | null>(null);
+  // A test run from this card; until then, show the saved result.
+  const [result, setResult] = useState<{ ok: boolean; note: string; at: string | null } | null>(null);
+  const shown =
+    result ??
+    (secret.last_check_ok == null
+      ? null
+      : { ok: secret.last_check_ok, note: secret.last_check_note ?? "", at: secret.last_checked_at });
 
   const test = async () => {
     setBusy(true);
@@ -455,7 +464,11 @@ function SecretCard({ secret }: { secret: AiSecret }) {
       body: { action: "test", provider: secret.provider },
     });
     setBusy(false);
-    setResult(error || !data ? { ok: false, note: "The test couldn't run" } : (data as { ok: boolean; note: string }));
+    setResult(
+      error || !data
+        ? { ok: false, note: "The test couldn't run", at: null }
+        : { ...(data as { ok: boolean; note: string }), at: new Date().toISOString() }
+    );
   };
 
   return (
@@ -466,13 +479,14 @@ function SecretCard({ secret }: { secret: AiSecret }) {
           <span className="chip bg-white/10 text-white/60 align-middle">{PROVIDER_NAME[secret.provider]}</span>
         </p>
         <p className="text-xs mt-1">
-          {!result ? (
+          {!shown ? (
             <span className="chip bg-white/10 text-white/60">• not tested</span>
-          ) : result.ok ? (
-            <span className="chip bg-zap/15 text-zap">✓ {result.note}</span>
+          ) : shown.ok ? (
+            <span className="chip bg-zap/15 text-zap">✓ {shown.note}</span>
           ) : (
-            <span className="chip bg-amber-300/15 text-amber-300">! {result.note}</span>
+            <span className="chip bg-amber-300/15 text-amber-300">! {shown.note}</span>
           )}
+          {shown?.at && <span className="text-white/30 ml-2">{ago(shown.at)}</span>}
         </p>
         <p className="text-white/40 text-xs mt-1">Set on the server, so it can&apos;t be changed or deleted here.</p>
       </div>

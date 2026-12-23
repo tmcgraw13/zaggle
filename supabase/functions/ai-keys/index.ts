@@ -2,13 +2,13 @@
 //
 // POST { action: "test", key_id: "<uuid>" }    check the key works
 // POST { action: "models", key_id: "<uuid>" }  chat models the key can use (for the admin's model picker)
-// POST { action: "secrets" }                   which providers have a function secret set (last 4 characters only)
+// POST { action: "secrets" }                   which providers have a function secret set (last 4 characters and last test only)
 //
 // "test" and "models" also take { provider: "openai" | "anthropic" } instead of key_id,
 // for the function secrets (OPENAI_API_KEY / ANTHROPIC_API_KEY).
 //
 // Uses each provider's Models API (no tokens are billed) and records the result on the
-// key row so the admin panel can show a green/red status.
+// key row (or in ai_secret_checks for a function secret) so the admin panel can show a green/red status.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk@1.24.0";
 
@@ -19,6 +19,7 @@ const corsHeaders = {
 };
 type Provider = "anthropic" | "openai";
 const SECRET_NAME: Record<Provider, string> = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" };
+const keyHint = (key: string) => `…${key.slice(-4)}`;
 const isProvider = (v: unknown): v is Provider => v === "anthropic" || v === "openai";
 
 const json = (body: unknown, status = 200) =>
@@ -43,9 +44,23 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => ({}));
   if (body.action === "secrets") {
+    const { data: checks, error } = await admin
+      .from("ai_secret_checks")
+      .select("provider, key_hint, last_checked_at, last_check_ok, last_check_note");
+    if (error) console.error("Couldn't read secret checks:", error.message);
     const secrets = (["anthropic", "openai"] as Provider[]).flatMap((provider) => {
       const value = Deno.env.get(SECRET_NAME[provider]);
-      return value ? [{ provider, key_hint: `…${value.slice(-4)}` }] : [];
+      if (!value) return [];
+      const key_hint = keyHint(value);
+      // A result for a different key (the secret was replaced since) doesn't count.
+      const check = checks?.find((c) => c.provider === provider && c.key_hint === key_hint);
+      return [{
+        provider,
+        key_hint,
+        last_checked_at: check?.last_checked_at ?? null,
+        last_check_ok: check?.last_check_ok ?? null,
+        last_check_note: check?.last_check_note ?? null,
+      }];
     });
     return json({ secrets });
   }
@@ -73,13 +88,12 @@ Deno.serve(async (req) => {
     return models ? json({ models }) : json({ error: "Couldn't list models with this key" }, 502);
   }
   const { ok, note } = provider === "openai" ? await testOpenAI(apiKey) : await testAnthropic(apiKey);
-  // Function secrets have no row to record the result on.
-  if (fromSecret) return json({ ok, note });
-
-  await admin
-    .from("ai_keys")
-    .update({ last_checked_at: new Date().toISOString(), last_check_ok: ok, last_check_note: note })
-    .eq("id", body.key_id);
+  const result = { last_checked_at: new Date().toISOString(), last_check_ok: ok, last_check_note: note };
+  // Function secrets have no ai_keys row, so their result is kept per provider.
+  const { error: saveError } = fromSecret
+    ? await admin.from("ai_secret_checks").upsert({ provider, key_hint: keyHint(apiKey), ...result })
+    : await admin.from("ai_keys").update(result).eq("id", body.key_id);
+  if (saveError) console.error("Couldn't save the test result:", saveError.message);
   return json({ ok, note });
 });
 
