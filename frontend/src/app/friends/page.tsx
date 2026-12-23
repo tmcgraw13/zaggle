@@ -26,6 +26,7 @@ import { useFlags } from "@/lib/flags";
 import { useOnlineCount } from "@/components/social/OnlineProvider";
 import WinTally from "@/components/social/WinTally";
 import NudgeButton from "@/components/social/NudgeButton";
+import PlayerSearch from "@/components/social/PlayerSearch";
 import PlayerActions, { type PlayerRef } from "@/components/social/PlayerActions";
 
 type Mode = "username" | "phone";
@@ -83,13 +84,12 @@ export default function FriendsPage() {
   const incoming = requests.filter((r) => r.direction === "incoming");
   const outgoing = requests.filter((r) => r.direction === "outgoing");
 
-  const send = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || busy) return;
+  const sendTo = async (to: string) => {
+    if (!to.trim() || busy) return;
     setBusy("send");
     setNote(null);
     try {
-      const result = mode === "username" ? await requestByUsername(input) : await requestByPhone(input);
+      const result = mode === "username" ? await requestByUsername(to) : await requestByPhone(to);
       setNote({ text: RESULT_TEXT[result], good: result === "sent" || result === "accepted" });
       if (result === "sent" || result === "accepted") {
         setInput("");
@@ -164,21 +164,24 @@ export default function FriendsPage() {
             </button>
           ))}
         </div>
-        <form onSubmit={send} className="flex gap-2">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendTo(input);
+          }}
+          className="flex gap-2"
+        >
           {mode === "username" ? (
-            <div className="relative flex-1">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white/40 font-bold">@</span>
-              <input
-                className="field !pl-9"
-                placeholder="username"
-                value={input}
-                onChange={(e) => setInput(e.target.value.replace(/\s/g, ""))}
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                aria-label="Friend's username"
-              />
-            </div>
+            <PlayerSearch
+              value={input}
+              onChange={(value) => {
+                setInput(value);
+                setNote(null);
+              }}
+              onPick={sendTo}
+              busy={busy === "send"}
+              enabled={flags.friend_search}
+            />
           ) : (
             <input
               className="field flex-1"
@@ -190,9 +193,11 @@ export default function FriendsPage() {
               aria-label="Friend's phone number"
             />
           )}
-          <button type="submit" className="btn-zap px-4" disabled={!input.trim() || busy === "send"} aria-label="Send friend request">
-            <FiUserPlus size={18} />
-          </button>
+          {mode === "phone" && (
+            <button type="submit" className="btn-zap px-4" disabled={!input.trim() || busy === "send"} aria-label="Send friend request">
+              <FiUserPlus size={18} />
+            </button>
+          )}
         </form>
         {mode === "phone" && (
           <p className="text-white/35 text-xs">

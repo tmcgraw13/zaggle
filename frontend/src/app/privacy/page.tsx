@@ -16,7 +16,7 @@ export default function PrivacyPage() {
           <b>Phone number</b>: to sign you in with a one-time text code. It is never shown to other players. If a
           friend adds you by phone number, they aren&apos;t told whether the number has an account.
         </li>
-        <li><b>Display name, username and character</b>: shown to other players on leaderboards, in games and to friends.</li>
+        <li><b>Display name, username and character</b>: shown to other players on leaderboards, in games, to friends and when someone searches for a player to add.</li>
         <li><b>Custom avatar requests</b>: what you ask us to make. Only our team sees the request; the finished avatar is shown to other players when you use it.</li>
         <li><b>Game activity</b>: words played, scores, streaks, wins and daily challenge results, used for scoring and leaderboards. Friends can see your streaks and how many days and weeks you&apos;ve won.</li>
         <li><b>Friends</b>: who you&apos;ve added, plus friend requests, nudges, reports and blocks.</li>

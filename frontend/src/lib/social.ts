@@ -39,6 +39,16 @@ export interface FriendRequest {
 
 export type RequestResult = "sent" | "accepted" | "already_friends" | "self" | "not_found";
 
+/** A suggestion while adding a friend. */
+export interface FoundPlayer {
+  user_id: string;
+  display_name: string;
+  username: string;
+  icon: IconType;
+  relation: "none" | "friend" | "incoming" | "outgoing";
+}
+
+export const searchPlayers = (query: string) => rpc<FoundPlayer[]>("search_players", { p_query: query });
 export const listFriends = () => rpc<Friend[]>("my_friends");
 export const listFriendRequests = () => rpc<FriendRequest[]>("my_friend_requests");
 export const requestByUsername = (username: string) =>
