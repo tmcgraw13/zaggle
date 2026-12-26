@@ -94,10 +94,15 @@ const PREVIEW_MS = 4000;
 /**
  * The ball and the time left until midnight where the player is. It comes down
  * for real over the last minute of the year; opening the page or tapping it
- * plays a quick preview.
+ * plays a quick preview. The ball, the year and the time left each have their
+ * own flag; without the ball, the year is simply lit.
  */
 export function NewYearCountdown() {
-  const on = useFlags().new_years_theme;
+  const flags = useFlags();
+  const ball = flags.new_years_theme && flags.new_years_ball;
+  const sign = flags.new_years_theme && flags.new_years_year;
+  const countdown = flags.new_years_theme && flags.new_years_countdown;
+  const on = ball || sign || countdown;
   const [now, setNow] = useState<Date | null>(null);
   const [preview, setPreview] = useState<"off" | "dropping" | "landed">("off");
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -118,13 +123,13 @@ export function NewYearCountdown() {
     ];
   }, []);
   useEffect(() => {
-    if (!on || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!ball || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const t = setTimeout(play, 1200);
     return () => {
       clearTimeout(t);
       timers.current.forEach(clearTimeout);
     };
-  }, [on, play]);
+  }, [ball, play]);
 
   if (!on || !now) return null;
   const newYearsDay = now.getMonth() === 0 && now.getDate() === 1;
@@ -142,22 +147,30 @@ export function NewYearCountdown() {
 
   return (
     <div className="mt-6 flex flex-col items-center">
-      <button
-        type="button"
-        onClick={play}
-        disabled={real}
-        aria-label="Play the ball drop"
-        className="relative h-36 w-40"
-        style={{ ["--drop" as string]: progress, ["--move" as string]: move }}
-      >
-        <span className="ny-pole" />
-        <span className={`ny-ball ${landed ? "ny-ball-lit" : ""}`} />
-        <span className={`ny-year ${landed ? "ny-year-lit" : ""}`}>{year}</span>
-        {landed && CONFETTI.map((c, i) => (
-          <i key={i} className="ny-confetti" style={{ background: c.color, ["--x" as string]: `${c.x}px`, ["--y" as string]: `${c.y}px` }} />
-        ))}
-      </button>
-      <p className="mt-3 text-center text-sm font-bold text-amber-200" role={real ? "status" : undefined}>
+      {ball ? (
+        <button
+          type="button"
+          onClick={play}
+          disabled={real}
+          aria-label="Play the ball drop"
+          className={`relative w-40 ${sign ? "h-36" : "h-28"}`}
+          style={{ ["--drop" as string]: progress, ["--move" as string]: move }}
+        >
+          <span className="ny-pole" />
+          <span className={`ny-ball ${landed ? "ny-ball-lit" : ""}`} />
+          {sign && <span className={`ny-year ${landed ? "ny-year-lit" : ""}`}>{year}</span>}
+          {landed && CONFETTI.map((c, i) => (
+            <i key={i} className="ny-confetti" style={{ background: c.color, ["--x" as string]: `${c.x}px`, ["--y" as string]: `${c.y}px` }} />
+          ))}
+        </button>
+      ) : (
+        sign && (
+          <p className="relative h-10 w-40">
+            <span className="ny-year ny-year-lit">{year}</span>
+          </p>
+        )
+      )}
+      {countdown && <p className="mt-3 text-center text-sm font-bold text-amber-200" role={real ? "status" : undefined}>
         {newYearsDay ? (
           <span className="text-xl font-black">Happy New Year!</span>
         ) : left <= 10 ? (
@@ -168,7 +181,7 @@ export function NewYearCountdown() {
             {two(Math.floor(left / 3600) % 24)}:{two(Math.floor(left / 60) % 60)}:{two(left % 60)} to midnight
           </span>
         )}
-      </p>
+      </p>}
     </div>
   );
 }
@@ -183,9 +196,10 @@ const CONFETTI = Array.from({ length: 22 }, (_, i) => {
   };
 });
 
-/** Extra line in the home page greeting. Shown whenever the flag is on, whatever the date. */
+/** Extra line in the home page greeting. Shown whenever its flags are on, whatever the date. */
 export function NewYearGreeting() {
-  if (!useFlags().new_years_theme) return null;
+  const flags = useFlags();
+  if (!flags.new_years_theme || !flags.new_years_greeting) return null;
   return (
     <>
       <span className="text-amber-200 font-semibold">Happy almost New Year! 🎉</span>

@@ -45,6 +45,14 @@ interface Flag {
   updated_at: string;
 }
 
+/** Flags listed under another one: they only matter while that one is on. */
+const PARENT_FLAG: Record<string, string> = {
+  new_years_ball: "new_years_theme",
+  new_years_year: "new_years_theme",
+  new_years_countdown: "new_years_theme",
+  new_years_greeting: "new_years_theme",
+};
+
 type Provider = "anthropic" | "openai";
 const PROVIDER_NAME: Record<Provider, string> = { anthropic: "Anthropic", openai: "OpenAI" };
 
@@ -308,8 +316,13 @@ function AdminDashboard() {
         {/* Feature flags */}
         <section className="space-y-3">
           <h2 className="label">Feature flags</h2>
-          {flags.map((f) => (
-            <FlagRow key={f.key} flag={f} onChange={(next) => setFlags((all) => all.map((x) => (x.key === next.key ? next : x)))} />
+          {flags.filter((f) => !PARENT_FLAG[f.key]).map((f) => (
+            <FlagRow
+              key={f.key}
+              flag={f}
+              parts={flags.filter((x) => PARENT_FLAG[x.key] === f.key)}
+              onChange={(next) => setFlags((all) => all.map((x) => (x.key === next.key ? next : x)))}
+            />
           ))}
         </section>
 
@@ -438,7 +451,21 @@ function StatusChip({ status }: { status: string }) {
   return <span className={`chip ${style}`}>{icon}{label}</span>;
 }
 
-function FlagRow({ flag, onChange }: { flag: Flag; onChange: (f: Flag) => void }) {
+function FlagRow({ flag, parts, onChange }: { flag: Flag; parts: Flag[]; onChange: (f: Flag) => void }) {
+  return (
+    <div className="glass !rounded-2xl p-4">
+      <FlagSwitch flag={flag} onChange={onChange} />
+      {parts.length > 0 && (
+        <div className="mt-4 ml-1 space-y-4 border-l-2 border-white/10 pl-4">
+          {!flag.enabled && <p className="text-xs text-amber-300">These have no effect while {flag.key} is off.</p>}
+          {parts.map((p) => <FlagSwitch key={p.key} flag={p} onChange={onChange} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FlagSwitch({ flag, onChange }: { flag: Flag; onChange: (f: Flag) => void }) {
   const { session } = useAuth();
   const [busy, setBusy] = useState(false);
 
@@ -455,8 +482,8 @@ function FlagRow({ flag, onChange }: { flag: Flag; onChange: (f: Flag) => void }
   };
 
   return (
-    <div className="glass !rounded-2xl p-4 flex items-start gap-4">
-      <div className="flex-1">
+    <div className="flex items-start gap-4">
+      <div className="flex-1 min-w-0">
         <p className="font-bold font-mono text-sm">{flag.key}</p>
         <p className="text-white/50 text-sm mt-1">{flag.description}</p>
         <p className="text-white/30 text-[11px] mt-1">Changed {ago(flag.updated_at)}</p>

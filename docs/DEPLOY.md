@@ -117,7 +117,8 @@ Database triggers save every game room round to `public.duels` from the moment
 the migration runs, whether the flag is on or off; earlier rounds weren't kept.
 
 `new_years_theme` is off by default. Turn it on in the admin panel around New Year's
-and off again afterwards; it needs no deploy.
+and off again afterwards; it needs no deploy. The ball, the year, the countdown and
+the greeting have their own switches under it, all on by default.
 
 ## 6. Store listings
 
