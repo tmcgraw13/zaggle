@@ -91,7 +91,7 @@ export default function PracticePage() {
             <p>
               <span className="block font-black">You&apos;re ready!</span>
               <span className="block text-sm text-white/75">
-                Real rounds last 60 seconds. Stuck? Shuffle swaps 3 tiles: free when few words are possible, 5 points otherwise.
+                Rounds last 60 seconds. Words must be in Zaggle&apos;s English word list (US and UK spellings). Stuck? Shuffle 3 tiles.
               </span>
             </p>
             <div className="flex gap-2">
