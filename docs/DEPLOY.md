@@ -112,6 +112,10 @@ Win tallies and streak flames are behind `wins_and_streaks`, which is on by
 default. Wins are recorded by the `record-friend-wins` database cron job, which
 the migration sets up; it needs no secrets.
 
+The duel stats page (`/duels`) is behind `duel_stats`, which is on by default.
+Database triggers save every game room round to `public.duels` from the moment
+the migration runs, whether the flag is on or off; earlier rounds weren't kept.
+
 `new_years_theme` is off by default. Turn it on in the admin panel around New Year's
 and off again afterwards; it needs no deploy.
 

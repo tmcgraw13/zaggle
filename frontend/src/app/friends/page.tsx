@@ -144,6 +144,11 @@ export default function FriendsPage() {
           You&apos;re <span className="text-white font-bold">@{profile?.username}</span>. Add friends to compete on the
           daily challenge.
         </p>
+        {flags.duel_stats && (
+          <Link href="/duels" className="mt-2 inline-block text-sm font-bold text-zap">
+            Your duel stats →
+          </Link>
+        )}
       </header>
 
       {/* Add a friend */}

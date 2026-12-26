@@ -4,7 +4,7 @@ export const metadata = { title: "Privacy Policy · Zaggle" };
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 23, 2026">
+    <LegalPage title="Privacy Policy" updated="December 26, 2026">
       <p>
         Zaggle collects only what it needs to run the game. We don&apos;t sell your data, show ads, or track you
         across other apps and websites.
@@ -18,7 +18,7 @@ export default function PrivacyPage() {
         </li>
         <li><b>Display name, username and character</b>: shown to other players on leaderboards, in games, to friends and when someone searches for a player to add.</li>
         <li><b>Custom avatar requests</b>: what you ask us to make. Only our team, and the AI service that may draw it, sees the request; the finished avatar is shown to other players when you use it.</li>
-        <li><b>Game activity</b>: words played, scores, streaks, wins, badges and daily challenge results, used for scoring and leaderboards. Friends can see your streaks and how many days and weeks you&apos;ve won, and your badges are shown on leaderboards and in game rooms.</li>
+        <li><b>Game activity</b>: words played, scores, streaks, wins, badges, daily challenge results and the results of live duels in game rooms, used for scoring, leaderboards and stats. Players you duel can see the scores from the games you played together. Friends can see your streaks and how many days and weeks you&apos;ve won, and your badges are shown on leaderboards and in game rooms.</li>
         <li><b>Friends</b>: who you&apos;ve added, plus friend requests, nudges, reports and blocks.</li>
         <li><b>Purchases</b>: which items you own. Payments are processed by Apple, Google or Stripe; we never see your card details.</li>
         <li><b>Push notification token</b>: if you turn on reminders, so we can send daily challenge reminders, streak warnings and nudges from friends.</li>
