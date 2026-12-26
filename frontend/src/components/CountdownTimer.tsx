@@ -20,19 +20,23 @@ const CountdownTimer: React.FC<CountdownTimerProps> = ({ startTime, onTimeUp, on
   }, [startTime]);
 
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
     const update = () => {
-      const elapsed = Math.floor((Date.now() - new Date(startTime).getTime()) / 1000);
-      const left = Math.max(TIME_LIMIT - elapsed, 0);
+      const ms = Date.now() - new Date(startTime).getTime();
+      const elapsed = Math.floor(ms / 1000);
+      // Rounds start with a countdown, so the start can still be ahead.
+      const left = Math.min(Math.max(TIME_LIMIT - elapsed, 0), TIME_LIMIT);
       setTimeLeft(left);
       onTick?.(left);
       if (left === 0 && !hasCalledTimeUp.current && onTimeUp) {
         hasCalledTimeUp.current = true;
         onTimeUp();
       }
+      // Tick on the round's own seconds, so time's up is on time.
+      if (left > 0) timer = setTimeout(update, (elapsed + 1) * 1000 - ms + 5);
     };
     update();
-    const timerInterval = setInterval(update, 1000);
-    return () => clearInterval(timerInterval);
+    return () => clearTimeout(timer);
   }, [startTime, onTimeUp, onTick]);
 
   const fraction = timeLeft / TIME_LIMIT;

@@ -41,7 +41,7 @@ const copyToClipboard = async (text: string): Promise<boolean> => {
 const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode }) => {
   const { profile } = useAuth();
   const [roomLink, setRoomLink] = useState<string>("");
-  const [copyLinkSuccess, setCopyLinkSuccess] = useState<boolean>(false);
+  const [copied, setCopied] = useState<"code" | "invite" | null>(null);
   const [canShare, setCanShare] = useState<boolean>(false);
 
   useEffect(() => {
@@ -52,37 +52,32 @@ const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode }) => {
     }
   }, [gameCode]);
 
-  // What a friend reads above the link.
+  // One message with the link inside it. Passing the link separately makes many
+  // apps drop the text and send only the link.
   const inviteText = [
     `⚔️ ${profile?.display_name ?? "A friend"} challenged you to a word duel on Zaggle!`,
-    "Spell words from 7 letters. Use some, and the next ones in line slide in.",
+    "Make words from your 7 letters. Each letter you use gets replaced by the next one in the queue.",
     "We both get the same letters. 60 seconds, highest score wins.",
     `Room code: ${gameCode}`,
-    "Tap to join:",
+    `Tap to join: ${roomLink}`,
   ].join("\n");
 
-  const handleCopyLink = async () => {
-    // Without a share sheet, copying is the only way to invite, so include the message.
-    const success = await copyToClipboard(canShare ? roomLink : `${inviteText}\n${roomLink}`);
-    if (success) {
-      setCopyLinkSuccess(true);
-      setTimeout(() => setCopyLinkSuccess(false), 2000);
+  const copy = async (what: "code" | "invite") => {
+    const text = what === "code" ? gameCode : inviteText;
+    if (await copyToClipboard(text)) {
+      setCopied(what);
+      setTimeout(() => setCopied(null), 2000);
     } else {
-      alert("Failed to copy. Please copy manually: " + roomLink);
+      alert("Failed to copy. Please copy manually: " + text);
     }
   };
 
-  const handleShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: "Zaggle word duel",
-          text: inviteText,
-          url: roomLink,
-        });
-      } catch {
-        // User cancelled or share failed
-      }
+  const handleInvite = async () => {
+    if (!canShare) return copy("invite"); // no share sheet here: copy the message to paste
+    try {
+      await navigator.share({ text: inviteText });
+    } catch {
+      // User cancelled or share failed
     }
   };
 
@@ -90,9 +85,9 @@ const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode }) => {
     <div className="text-center">
       <span className="label">Room code</span>
       <button
-        onClick={handleCopyLink}
+        onClick={() => copy("code")}
         className="inline-flex gap-2 active:scale-95 transition"
-        aria-label={`Room code ${gameCode}. Tap to copy invite link`}
+        aria-label={`Room code ${gameCode}. Tap to copy`}
       >
         {gameCode.split("").map((ch, i) => (
           <span
@@ -106,19 +101,14 @@ const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode }) => {
       </button>
 
       <div className="flex gap-2 mt-6 max-w-xs mx-auto">
-        <button
-          onClick={handleCopyLink}
-          className={`flex-1 ${copyLinkSuccess || !canShare ? "btn-zap" : "btn-ghost"} py-3 text-sm`}
-        >
-          {copyLinkSuccess ? <FiCheck size={16} /> : <FiCopy size={16} />}
-          {copyLinkSuccess ? "Copied" : canShare ? "Copy link" : "Copy invite"}
+        <button onClick={() => copy("code")} className="flex-1 btn-ghost py-3 text-sm">
+          {copied === "code" ? <FiCheck size={16} /> : <FiCopy size={16} />}
+          {copied === "code" ? "Copied" : "Copy code"}
         </button>
-        {canShare && (
-          <button onClick={handleShare} className="flex-1 btn-zap py-3 text-sm">
-            <FiShare2 size={16} />
-            Invite
-          </button>
-        )}
+        <button onClick={handleInvite} className="flex-1 btn-zap py-3 text-sm">
+          {copied === "invite" ? <FiCheck size={16} /> : <FiShare2 size={16} />}
+          {copied === "invite" ? "Copied" : "Invite"}
+        </button>
       </div>
 
       {!canShare && roomLink && (

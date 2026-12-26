@@ -14,7 +14,7 @@
 // The rules are the daily challenge's (../_shared/game.ts).
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import {
-  COMBO_SLACK_MS, COMBO_WINDOW_S, FREE_SHUFFLE_MAX_WORDS, GRACE_MS, RUN_SECONDS, SHUFFLE_PENALTY,
+  COMBO_SLACK_MS, COMBO_WINDOW_S, FREE_SHUFFLE_MAX_WORDS, GRACE_MS, ROOM_COUNTDOWN_MS, RUN_SECONDS, SHUFFLE_PENALTY,
   claimedUserId, comboMultiplier, corsHeaders, countWords, difficultyBonus, funSequence, json,
   randomIndex, refill, removeTiles, resolveWord, showWord, tilesFor, upcoming, wordPoints,
 } from "../_shared/game.ts";
@@ -129,9 +129,10 @@ Deno.serve(async (req) => {
       const { letters } = funSequence(SEQUENCE_LENGTH);
       const opening = refill([], letters, 0);
       const now = Date.now();
+      const startsAt = now + ROOM_COUNTDOWN_MS; // everyone counts down to this
       const round = room.round + 1;
-      const started_at = new Date(now).toISOString();
-      const deadline = new Date(now + RUN_SECONDS * 1000).toISOString();
+      const started_at = new Date(startsAt).toISOString();
+      const deadline = new Date(startsAt + RUN_SECONDS * 1000).toISOString();
 
       // Deal players first, then flip the room to playing, so nobody sees a
       // running round without a hand.
@@ -145,7 +146,7 @@ Deno.serve(async (req) => {
       if (dealError) throw dealError;
       const { error: roomError } = await admin
         .from("rooms")
-        .update({ status: "playing", round, letters, started_at, deadline, updated_at: started_at })
+        .update({ status: "playing", round, letters, started_at, deadline, updated_at: new Date(now).toISOString() })
         .eq("code", code)
         .eq("round", room.round); // two starts at once: only one wins
       if (roomError) throw roomError;
@@ -162,6 +163,10 @@ Deno.serve(async (req) => {
     const now = Date.now();
     if (now > Date.parse(room.deadline) + GRACE_MS) {
       return json({ ...publicSeat(seat, room), message: "Time's up" }, 409);
+    }
+    // Small allowance for clocks that are a touch ahead.
+    if (room.started_at && now < Date.parse(room.started_at) - 250) {
+      return json({ error: "The round hasn't started yet" }, 409);
     }
     const seq = room.letters ?? "";
 

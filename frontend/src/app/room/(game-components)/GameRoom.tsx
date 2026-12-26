@@ -9,6 +9,7 @@ import PlayersInLobby from "./PlayersInLobby";
 import GameStartButton from "./GameStartButton";
 import GameSharePanel from "./GameSharePanel";
 import PlayerActionPanel from "./PlayerActionPanel";
+import RoundCountdown from "./RoundCountdown";
 import GameEndModal from "./GameEndModal";
 import Leaderboard from "./Leaderboard";
 
@@ -121,6 +122,11 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
             </div>
           )}
           <PlayerActionPanel key={room.round} player={roundPlayer} gameCode={room.code} startTime={startTime} />
+          <RoundCountdown
+            key={`countdown-${room.round}`}
+            startTime={startTime}
+            players={room.players.filter((p) => p.in_round).map((p) => p.display_name)}
+          />
         </div>
       )}
 

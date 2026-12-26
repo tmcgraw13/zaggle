@@ -23,6 +23,7 @@ export function json(body: unknown, status = 200) {
 
 // ------------------------------------------------------------ rules
 export const RUN_SECONDS = 60;
+export const ROOM_COUNTDOWN_MS = 4000; // "Get ready, 3, 2, 1" before a room's round
 export const GRACE_MS = 2500; // network slack for a word sent in the last second
 export const HAND_SIZE = 7;
 export const COMBO_WINDOW_S = 8;
