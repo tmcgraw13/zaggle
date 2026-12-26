@@ -16,6 +16,7 @@ export interface AvatarDraft {
   created_at: string;
 }
 
+const MAX_OPTIONS = 3;
 const COLUMNS = "id, request_id, idea, change, name, story, gif, checked, created_at";
 const src = (d: AvatarDraft) => `data:image/gif;base64,${d.gif}`;
 
@@ -44,6 +45,7 @@ interface Props {
 export default function AvatarStudio({ request, onPick, pickedId }: Props) {
   const requestId = request?.id;
   const [idea, setIdea] = useState(request?.description ?? "");
+  const [options, setOptions] = useState(1);
   const [drafts, setDrafts] = useState<AvatarDraft[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [change, setChange] = useState("");
@@ -74,12 +76,12 @@ export default function AvatarStudio({ request, onPick, pickedId }: Props) {
     if (checked) setDrafts((all) => all.map((d) => (d.id === first.id ? checked.draft : d)));
   };
 
-  const draw = async (body: Record<string, unknown>, options: number) => {
+  const draw = async (body: Record<string, unknown>, count: number) => {
     setStage("drawing");
     setError(null);
     setNotes([]);
     setSelected(null);
-    const results = await Promise.allSettled(Array.from({ length: options }, () => drawOne(body)));
+    const results = await Promise.allSettled(Array.from({ length: count }, () => drawOne(body)));
     const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
     if (failed) setError((failed.reason as Error).message);
     else setChange("");
@@ -111,14 +113,26 @@ export default function AvatarStudio({ request, onPick, pickedId }: Props) {
         value={idea}
         onChange={(e) => setIdea(e.target.value)}
       />
-      <button
-        className="btn-grape w-full py-2.5 text-sm"
-        disabled={busy || idea.trim().length < 3}
-        onClick={() => draw({ idea, request_id: requestId }, 2)}
-      >
-        {stage === "drawing" ? "Drawing…" : stage === "checking" ? "Checking the result…" : "Draw 2 options"}
-      </button>
-      {busy && <p className="text-white/45 text-xs" role="status">This takes 1 to 3 minutes. Each option shows up as soon as it&apos;s drawn.</p>}
+      <div className="flex gap-2">
+        <select
+          className="field !w-20 py-2.5 text-sm"
+          aria-label="Number of drafts"
+          title="Number of drafts"
+          disabled={busy}
+          value={options}
+          onChange={(e) => setOptions(Number(e.target.value))}
+        >
+          {Array.from({ length: MAX_OPTIONS }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+        </select>
+        <button
+          className="btn-grape flex-1 py-2.5 text-sm"
+          disabled={busy || idea.trim().length < 3}
+          onClick={() => draw({ idea, request_id: requestId }, options)}
+        >
+          {stage === "drawing" ? "Drawing…" : stage === "checking" ? "Checking the result…" : options === 1 ? "Draw 1 draft" : `Draw ${options} drafts`}
+        </button>
+      </div>
+      {busy && <p className="text-white/45 text-xs" role="status">This takes 1 to 3 minutes. Each draft shows up as soon as it&apos;s drawn.</p>}
       {error && <p className="text-rose-400 text-sm" role="alert">{error}</p>}
       {notes.map((n) => <p key={n} className="text-amber-300 text-sm">{n}</p>)}
 
