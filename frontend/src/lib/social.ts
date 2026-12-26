@@ -88,6 +88,7 @@ export interface LeaderRow {
   today_score: number;
   played_today: boolean;
   is_me: boolean;
+  badges?: string[];
 }
 
 export const leaderboard = (scope: LeaderboardScope) => rpc<LeaderRow[]>("leaderboard", { p_scope: scope });

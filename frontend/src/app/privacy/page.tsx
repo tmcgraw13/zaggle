@@ -18,7 +18,7 @@ export default function PrivacyPage() {
         </li>
         <li><b>Display name, username and character</b>: shown to other players on leaderboards, in games, to friends and when someone searches for a player to add.</li>
         <li><b>Custom avatar requests</b>: what you ask us to make. Only our team sees the request; the finished avatar is shown to other players when you use it.</li>
-        <li><b>Game activity</b>: words played, scores, streaks, wins, badges and daily challenge results, used for scoring and leaderboards. Friends can see your streaks, badges and how many days and weeks you&apos;ve won, and players in a game room can see your badges.</li>
+        <li><b>Game activity</b>: words played, scores, streaks, wins, badges and daily challenge results, used for scoring and leaderboards. Friends can see your streaks and how many days and weeks you&apos;ve won, and your badges are shown on leaderboards and in game rooms.</li>
         <li><b>Friends</b>: who you&apos;ve added, plus friend requests, nudges, reports and blocks.</li>
         <li><b>Purchases</b>: which items you own. Payments are processed by Apple, Google or Stripe; we never see your card details.</li>
         <li><b>Push notification token</b>: if you turn on reminders, so we can send daily challenge reminders, streak warnings and nudges from friends.</li>

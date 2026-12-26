@@ -56,16 +56,17 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
     router.push("/");
   }, [room.code, router]);
 
-  // First room game: show the badge that was just earned, with the results.
+  // Badges earned while in this room are shown with the results.
   const flags = useFlags();
-  const hadBadge = useRef<boolean | null>(null);
-  const [newBadge, setNewBadge] = useState(false);
-  const hasBadge = !!meRow?.badges?.includes("game_room");
+  const hadBadges = useRef<string[] | null>(null);
+  const [newBadges, setNewBadges] = useState<string[]>([]);
   useEffect(() => {
-    if (!meRow) return;
-    if (hadBadge.current === false && hasBadge) setNewBadge(true);
-    hadBadge.current = hasBadge;
-  }, [meRow, hasBadge]);
+    if (!meRow?.badges) return;
+    const before = hadBadges.current;
+    const earned = before ? meRow.badges.filter((b) => !before.includes(b)) : [];
+    if (earned.length > 0) setNewBadges((all) => [...all, ...earned]);
+    hadBadges.current = meRow.badges;
+  }, [meRow]);
 
   const playing = room.status === "playing";
   const inRound = playing && room.me.in_round;
@@ -130,7 +131,7 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
         isLeader={isHost}
         onPlayAgain={handlePlayAgain}
         onLeaveGame={handleLeaveGame}
-        newBadge={flags.badges && newBadge ? "game_room" : undefined}
+        newBadges={flags.badges ? newBadges : undefined}
       />
     </div>
   );

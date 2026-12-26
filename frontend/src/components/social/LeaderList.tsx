@@ -1,6 +1,7 @@
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import { useState } from "react";
 import type { LeaderRow } from "@/lib/social";
+import BadgeButtons from "./BadgeButtons";
 import PlayerActions from "./PlayerActions";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -75,6 +76,7 @@ export default function LeaderList({
                   {sub ?? (r.username ? `@${r.username}` : "")}
                 </span>
               </span>
+              <BadgeButtons badges={r.badges} name={r.display_name} isMe={r.is_me} />
               <span className="text-right">
                 {pending ? (
                   (!r.is_me && pendingAction?.(r)) || <span className="text-xs font-semibold text-white/40">{pendingLabel}</span>
