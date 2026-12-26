@@ -7,6 +7,7 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { getSupabase } from "@/lib/supabase";
 import { readClipboardText } from "@/lib/clipboard";
 import BarChart from "@/components/admin/BarChart";
+import DuelsPanel, { type AdminDuelStats } from "@/components/admin/DuelsPanel";
 import AvatarRequestsPanel from "@/components/admin/AvatarRequestsPanel";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 
@@ -156,6 +157,7 @@ function AdminDashboard() {
   const [flags, setFlags] = useState<Flag[]>([]);
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [dailyStats, setDailyStats] = useState<DailyStat[]>([]);
+  const [duels, setDuels] = useState<AdminDuelStats | null>(null);
   const [keys, setKeys] = useState<AiKey[]>([]);
   const [secrets, setSecrets] = useState<AiSecret[] | null>(null); // null until known
   const [features, setFeatures] = useState<AiFeature[]>([]);
@@ -172,7 +174,7 @@ function AdminDashboard() {
     supabase.functions
       .invoke("ai-keys", { body: { action: "secrets" } })
       .then(({ data }) => setSecrets((data as { secrets?: AiSecret[] } | null)?.secrets ?? null));
-    const [dash, fl, ch, ks, fs, ku, ds, ms] = await Promise.all([
+    const [dash, fl, ch, ks, fs, ku, ds, ms, du] = await Promise.all([
       supabase.rpc("admin_dashboard", { days: 30 }),
       supabase.from("feature_flags").select("key, enabled, description, updated_at").order("key"),
       // Letters are hidden from players at the column level; admins read them here.
@@ -185,8 +187,9 @@ function AdminDashboard() {
       supabase.rpc("admin_ai_key_usage"),
       supabase.rpc("admin_daily_stats", { days: 14 }),
       supabase.from("ai_models").select("*").order("provider").order("label"),
+      supabase.rpc("admin_duel_stats", { days: 30 }),
     ]);
-    const firstError = [dash, fl, ch, ks, fs, ku, ds, ms].find((r) => r.error)?.error;
+    const firstError = [dash, fl, ch, ks, fs, ku, ds, ms, du].find((r) => r.error)?.error;
     if (firstError) setError(firstError.message);
     setKeys((ks.data as AiKey[]) ?? []);
     setFeatures((fs.data as AiFeature[]) ?? []);
@@ -202,6 +205,7 @@ function AdminDashboard() {
     setFlags((fl.data as Flag[]) ?? []);
     setChallenges((ch.data as Challenge[]) ?? []);
     setDailyStats((ds.data as DailyStat[]) ?? []);
+    setDuels(du.data as AdminDuelStats | null);
     setModels((ms.data as AiModel[]) ?? []);
     setLoading(false);
   }, []);
@@ -270,6 +274,22 @@ function AdminDashboard() {
               title="Players per challenge"
               data={dailyStats.map((d) => ({ label: d.challenge_date, value: d.players }))}
             />
+          </section>
+        )}
+
+        {/* Live duels in game rooms */}
+        {duels && (
+          <section className="space-y-3">
+            <h2 className="label">Duels</h2>
+            <div className="grid grid-cols-3 gap-2">
+              <Tile value={duels.totals.duels_today} label="Duels today" />
+              <Tile value={duels.totals.duels_7d} label="Duels · 7 days" />
+              <Tile value={duels.totals.duels} label="Duels · all time" />
+              <Tile value={duels.totals.players_7d} label="Players · 7 days" />
+              <Tile value={duels.totals.players} label="Players · all time" />
+              <Tile value={duels.totals.avg_score_7d} label="Avg score · 7 days" />
+            </div>
+            <DuelsPanel stats={duels} />
           </section>
         )}
 
