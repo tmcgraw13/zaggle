@@ -6,8 +6,11 @@
 // on the server. Each write fires a Realtime "changed" message on the room's
 // channel (see the rooms migration) and the app re-reads room_state().
 //
-//   start    { code }         host only: a brand-new letter sequence for this room and round
+//   start    { code }         host only, with at least two players: a brand-new letter sequence for this room and round
 //                             (never the daily letters, never reused), same for everyone in it
+//   prepare  { code }         host's app, in the lobby and on the results screen: when the
+//                             "game_room_review" AI feature is on, have the AI pick the next
+//                             round's letters in the background. Starting never waits for it.
 //   play     { code, word }   validate, score, refill from the room's sequence
 //   shuffle  { code }         swap 3 tiles for the next ones in the sequence
 //
@@ -16,11 +19,56 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import {
   COMBO_SLACK_MS, COMBO_WINDOW_S, FREE_SHUFFLE_MAX_WORDS, GRACE_MS, ROOM_COUNTDOWN_MS, RUN_SECONDS, SHUFFLE_PENALTY,
   claimedUserId, comboMultiplier, corsHeaders, countWords, difficultyBonus, funSequence, json,
-  randomIndex, refill, removeTiles, resolveWord, showWord, tilesFor, upcoming, wordPoints,
+  randomIndex, randomSequence, refill, removeTiles, resolveWord, showWord, tilesFor, upcoming, wordPoints,
 } from "../_shared/game.ts";
 
 // Long enough that nobody runs out in 60 seconds; past the end the bag takes over.
 const SEQUENCE_LENGTH = 400;
+const MIN_PLAYERS = 2; // a duel needs an opponent; the app disables Start too
+
+// ------------------------------------------------------------ AI review
+const REVIEW_FEATURE = "game_room_review";
+const REVIEWED_LENGTH = 150; // the part anyone could reach in 60 seconds
+const REVIEWS_PER_ROUND = 2;
+// Anyone can open rooms, so cap what they can spend. Past a cap, rounds use
+// letters checked by the dictionary only.
+const CALLS_PER_HOST_HOUR = 30;
+const CALLS_PER_DAY = 1000;
+
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
+
+async function overLimit(admin: SupabaseClient, host: string): Promise<boolean> {
+  const since = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const calls = () => admin.from("ai_usage").select("id", { count: "exact", head: true }).eq("feature", REVIEW_FEATURE);
+  const [mine, all] = await Promise.all([
+    calls().eq("triggered_by", host).gte("created_at", since(3_600_000)),
+    calls().gte("created_at", since(86_400_000)),
+  ]);
+  if (mine.error || all.error) return true;
+  return (mine.count ?? 0) >= CALLS_PER_HOST_HOUR || (all.count ?? 0) >= CALLS_PER_DAY;
+}
+
+/** Have the AI choose the letters for a coming round, and keep them for "start". */
+async function reviewRound(admin: SupabaseClient, code: string, round: number, host: string) {
+  try {
+    // Loaded here so playing a word never waits for the AI libraries.
+    const { decide } = await import("../_shared/review.ts");
+    const draw = () => Array.from({ length: 3 }, () => funSequence(REVIEWED_LENGTH).letters);
+    const pick = await decide(admin, {
+      feature: REVIEW_FEATURE, first: draw(), draw, maxReviews: REVIEWS_PER_ROUND, triggeredBy: host, autoPublish: true,
+    });
+    // Not reviewed, or all offensive: "start" draws its own.
+    if (pick.reviewed_by !== "ai" || pick.status !== "approved") return;
+    const { error } = await admin
+      .from("room_letters")
+      .update({ letters: pick.letters + randomSequence(SEQUENCE_LENGTH - REVIEWED_LENGTH) })
+      .eq("room_code", code)
+      .eq("round", round); // gone if the round already started
+    if (error) throw error;
+  } catch (err) {
+    console.error("room letter review failed:", err);
+  }
+}
 
 interface Room {
   code: string;
@@ -117,6 +165,21 @@ Deno.serve(async (req) => {
     if (!seatRow || seatRow.user_id !== user.id) return json({ error: "You're not in this room" }, 403);
     const seat = seatRow as Seat;
 
+    // ---------------------------------------------------- prepare
+    if (body.action === "prepare") {
+      if (room.host !== user.id) return json({ error: "Only the host can prepare" }, 403);
+      if (room.status === "playing" && room.deadline && Date.now() < Date.parse(room.deadline)) {
+        return json({ ok: true, reviewing: false });
+      }
+      const { data: cfg } = await admin.rpc("get_ai_config", { p_feature: REVIEW_FEATURE });
+      if (!cfg?.ready || await overLimit(admin, user.id)) return json({ ok: true, reviewing: false });
+      // One review per round, however often the app asks.
+      const { error: claimError } = await admin.from("room_letters").insert({ room_code: code, round: room.round + 1 });
+      if (claimError) return json({ ok: true, reviewing: claimError.code === "23505" });
+      EdgeRuntime.waitUntil(reviewRound(admin, code, room.round + 1, user.id));
+      return json({ ok: true, reviewing: true });
+    }
+
     // ---------------------------------------------------- start
     if (body.action === "start") {
       if (room.host !== user.id) return json({ error: "Only the host can start" }, 403);
@@ -125,8 +188,16 @@ Deno.serve(async (req) => {
       if (room.status === "playing" && room.deadline && Date.now() < Date.parse(room.deadline)) {
         return json({ error: "A round is already running" }, 409);
       }
+      const { count: players, error: countError } = await admin
+        .from("room_players").select("user_id", { count: "exact", head: true }).eq("room_code", code);
+      if (countError) throw countError;
+      if ((players ?? 0) < MIN_PLAYERS) return json({ error: "You need at least two players to start" }, 409);
 
-      const { letters } = funSequence(SEQUENCE_LENGTH);
+      // Letters the AI picked for this round, if it's done; otherwise the dictionary's pick.
+      const { data: prepared } = await admin
+        .from("room_letters").delete().eq("room_code", code).lte("round", room.round + 1).select("round, letters");
+      const letters: string = prepared?.find((p) => p.round === room.round + 1)?.letters ??
+        funSequence(SEQUENCE_LENGTH).letters;
       const opening = refill([], letters, 0);
       const now = Date.now();
       const startsAt = now + ROOM_COUNTDOWN_MS; // everyone counts down to this

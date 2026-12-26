@@ -74,7 +74,7 @@ In the Supabase dashboard:
    tokens are billed).
 4. For OpenAI, add the model under **AI models & prices** first. Use the exact
    model ID and the prices from your OpenAI account.
-5. In **AI features**, choose the key and model for the daily challenge review.
+5. In **AI features**, choose the key and model for the daily and game challenge reviews.
 6. Turn on **ai_enabled**. The next 4am drop reviews the letters (up to three AI calls).
    Check **Daily challenge** in the panel the next morning.
 

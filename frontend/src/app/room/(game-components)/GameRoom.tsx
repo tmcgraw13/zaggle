@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Player } from "@/models/player";
-import { leaveRoom, resetRoom, toLocalTime, type RoomPlayer, type RoomState } from "@/lib/rooms";
+import { leaveRoom, resetRoom, roomPlay, toLocalTime, type RoomPlayer, type RoomState } from "@/lib/rooms";
 import { useFlags } from "@/lib/flags";
 import PlayersInLobby from "./PlayersInLobby";
 import GameStartButton from "./GameStartButton";
@@ -70,6 +70,12 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
   }, [meRow]);
 
   const playing = room.status === "playing";
+
+  // While everyone waits, let the server get the next round's letters reviewed (if that's on).
+  useEffect(() => {
+    if (isHost && !playing) roomPlay({ action: "prepare", code: room.code }).catch(() => {});
+  }, [isHost, playing, room.code, room.round]);
+
   const inRound = playing && room.me.in_round;
 
   return (
@@ -99,7 +105,7 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
                   A round is in progress. You&apos;ll play in the next one.
                 </p>
               ) : isHost ? (
-                <GameStartButton roomCode={room.code} />
+                <GameStartButton roomCode={room.code} canStart={room.players.length >= 2} />
               ) : (
                 <p className="text-center text-white/50 font-semibold py-4 animate-pulse">Waiting for the host to start…</p>
               )}

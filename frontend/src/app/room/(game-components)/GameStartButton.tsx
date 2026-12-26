@@ -5,12 +5,12 @@ import { FiPlay } from "react-icons/fi";
 import { roomPlay } from "@/lib/rooms";
 
 /** Host only. The round appears for everyone through the room's Realtime channel. */
-export default function GameStartButton({ roomCode }: { roomCode: string }) {
+export default function GameStartButton({ roomCode, canStart }: { roomCode: string; canStart: boolean }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleClick = async () => {
-    if (isLoading) return;
+    if (isLoading || !canStart) return;
     setIsLoading(true);
     setError(null);
     try {
@@ -25,12 +25,14 @@ export default function GameStartButton({ roomCode }: { roomCode: string }) {
 
   return (
     <div className="text-center">
-      <button onClick={handleClick} disabled={isLoading} className="btn-zap w-full text-lg">
+      <button onClick={handleClick} disabled={isLoading || !canStart} className="btn-zap w-full text-lg">
         {isLoading ? (
           <>
             <div className="w-5 h-5 border-2 border-ink/30 border-t-ink rounded-full animate-spin" />
             Starting…
           </>
+        ) : !canStart ? (
+          "Waiting for another player…"
         ) : (
           <>
             <FiPlay size={20} className="fill-current" />
@@ -38,7 +40,8 @@ export default function GameStartButton({ roomCode }: { roomCode: string }) {
           </>
         )}
       </button>
-      {error && <p className="mt-3 text-rose-400 text-sm">{error}</p>}
+      {!canStart && <p className="mt-3 text-sm text-white/50">Invite a friend. You need two players to start.</p>}
+      {error && canStart && <p className="mt-3 text-rose-400 text-sm">{error}</p>}
     </div>
   );
 }

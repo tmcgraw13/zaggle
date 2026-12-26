@@ -181,7 +181,7 @@ function AdminDashboard() {
         .from("ai_keys")
         .select("id, label, provider, key_hint, enabled, last_checked_at, last_check_ok, last_check_note, created_at")
         .order("created_at"),
-      supabase.from("ai_features").select("feature, label, description, enabled, key_id, model").order("feature", { ascending: false }),
+      supabase.from("ai_features").select("feature, label, description, enabled, key_id, model").order("feature"),
       supabase.rpc("admin_ai_key_usage"),
       supabase.rpc("admin_daily_stats", { days: 14 }),
       supabase.from("ai_models").select("*").order("provider").order("label"),

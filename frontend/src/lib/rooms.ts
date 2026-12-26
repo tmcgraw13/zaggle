@@ -65,7 +65,7 @@ export const finishRoom = (code: string) => rpc<void>("finish_room", { p_code: c
 export const resetRoom = (code: string) => rpc<void>("reset_room", { p_code: code });
 
 /** Calls room-play. Errors with a JSON body (time's up, not your turn…) come back as data. */
-export async function roomPlay<T = SeatResult>(body: { action: "start" | "play" | "shuffle"; code: string; word?: string }): Promise<T> {
+export async function roomPlay<T = SeatResult>(body: { action: "prepare" | "start" | "play" | "shuffle"; code: string; word?: string }): Promise<T> {
   const { data, error } = await getSupabase().functions.invoke("room-play", { body });
   if (error) {
     const ctx = (error as { context?: Response }).context;

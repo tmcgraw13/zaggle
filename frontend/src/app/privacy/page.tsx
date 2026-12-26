@@ -30,7 +30,7 @@ export default function PrivacyPage() {
         <li>Supabase (accounts and database) and Twilio (sending sign-in codes).</li>
         <li>Apple and Google (push notifications and in-app purchases), and Stripe (web purchases).</li>
         <li>
-          OpenAI or Anthropic: once a day we ask an AI model to review the letters for the daily challenge. Only the
+          OpenAI or Anthropic: we ask an AI model to review the letters for the daily challenge and for game rooms. Only the
           letters are sent, never anything about players.
         </li>
       </ul>
