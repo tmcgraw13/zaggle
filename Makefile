@@ -434,6 +434,7 @@ icons:
 	rsvg-convert -w 1024 -h 1024 $(FRONTEND)/assets/icon.svg -o $(FRONTEND)/assets/icon-only.png
 	rsvg-convert -w 2732 -h 2732 $(FRONTEND)/assets/splash.svg -o $(FRONTEND)/assets/splash.png
 	cp $(FRONTEND)/assets/splash.png $(FRONTEND)/assets/splash-dark.png
+	python3 tools/build_favicon.py $(FRONTEND)/assets/favicon.svg $(FRONTEND)/src/app/favicon.ico
 	$(NPX) capacitor-assets generate --iconBackgroundColor '#0B0B12' --iconBackgroundColorDark '#0B0B12' \
 		--splashBackgroundColor '#0B0B12' --splashBackgroundColorDark '#0B0B12'
 

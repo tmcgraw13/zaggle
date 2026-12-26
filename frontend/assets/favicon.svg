@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Browser-tab version of icon.svg: bigger tile, no points, so it reads at 16px -->
+  <defs>
+    <radialGradient id="glow" cx="15%" cy="0%" r="110%">
+      <stop offset="0" stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#8B5CF6" stop-opacity="0.15"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0B0B12"/>
+  <rect width="64" height="64" rx="14" fill="url(#glow)"/>
+  <g transform="rotate(-6 32 32)">
+    <rect x="9" y="12" width="46" height="46" rx="10" fill="#C9C9DA"/>
+    <rect x="9" y="7" width="46" height="46" rx="10" fill="#FFFFFF"/>
+    <path d="M18 14H46V21.5L29 38.5H46V46H18V38.5L35 21.5H18Z" fill="#0B0B12"/>
+  </g>
+</svg>
