@@ -22,7 +22,7 @@ const STEPS: { title: string; body: string; done: (p: Play) => boolean }[] = [
   },
   {
     title: "Your letters change as you play",
-    body: "The letters you used were replaced by the ones under NEXT. The rest stayed put. Play another word and watch.",
+    body: "The letters you use are replaced by the ones under NEXT. The rest stay put. Play a word and watch.",
     done: () => true,
   },
   {
@@ -53,17 +53,20 @@ export default function PracticePage() {
   );
   const engine = useMemo(() => (dict ? practiceEngine(dict, player, LETTERS) : null), [dict, player]);
 
+  const goTo = useCallback((next: number) => {
+    setStep(next);
+    if (next >= STEPS.length) markPracticed();
+  }, []);
+
   const onWord = useCallback(
     (play: Play) => {
       const wild = usedWildcard || play.usedWildcard;
       setUsedWildcard(wild);
       if (!STEPS[step]?.done({ ...play, usedWildcard: wild })) return;
       // Already found out what the star does? Skip that lesson.
-      const next = step + 1 === 2 && wild ? 3 : step + 1;
-      setStep(next);
-      if (next >= STEPS.length) markPracticed();
+      goTo(step + 1 === 2 && wild ? 3 : step + 1);
     },
-    [step, usedWildcard]
+    [step, usedWildcard, goTo]
   );
 
   if (dict === undefined) {
@@ -107,9 +110,14 @@ export default function PracticePage() {
               </span>
               <span className="block text-sm leading-snug text-white/75">{STEPS[step].body}</span>
             </p>
-            <Link href="/" onClick={markPracticed} className="py-0.5 text-xs font-bold text-white/60 underline underline-offset-2">
-              Skip
-            </Link>
+            <div className="flex shrink-0 items-center gap-3">
+              <Link href="/" onClick={markPracticed} className="py-1.5 text-xs font-bold text-white/60 underline underline-offset-2">
+                Skip
+              </Link>
+              <button type="button" onClick={() => goTo(step + 1)} className="btn-ghost !px-3 !py-1.5 text-xs">
+                Next
+              </button>
+            </div>
           </div>
         )}
       </section>
