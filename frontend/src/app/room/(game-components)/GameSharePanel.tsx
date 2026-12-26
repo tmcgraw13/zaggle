@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { FiCopy, FiCheck, FiShare2 } from "react-icons/fi";
 
 interface GameSharePanelProps {
@@ -38,6 +39,7 @@ const copyToClipboard = async (text: string): Promise<boolean> => {
 };
 
 const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode }) => {
+  const { profile } = useAuth();
   const [roomLink, setRoomLink] = useState<string>("");
   const [copyLinkSuccess, setCopyLinkSuccess] = useState<boolean>(false);
   const [canShare, setCanShare] = useState<boolean>(false);
@@ -50,8 +52,18 @@ const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode }) => {
     }
   }, [gameCode]);
 
+  // What a friend reads above the link.
+  const inviteText = [
+    `⚔️ ${profile?.display_name ?? "A friend"} challenged you to a word duel on Zaggle!`,
+    "Spell words from 7 letters. Use some, and the next ones in line slide in.",
+    "We both get the same letters. 60 seconds, highest score wins.",
+    `Room code: ${gameCode}`,
+    "Tap to join:",
+  ].join("\n");
+
   const handleCopyLink = async () => {
-    const success = await copyToClipboard(roomLink);
+    // Without a share sheet, copying is the only way to invite, so include the message.
+    const success = await copyToClipboard(canShare ? roomLink : `${inviteText}\n${roomLink}`);
     if (success) {
       setCopyLinkSuccess(true);
       setTimeout(() => setCopyLinkSuccess(false), 2000);
@@ -64,8 +76,8 @@ const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode }) => {
     if (navigator.share) {
       try {
         await navigator.share({
-          title: "Join my Zaggle game!",
-          text: `Join my word game with code: ${gameCode}`,
+          title: "Zaggle word duel",
+          text: inviteText,
           url: roomLink,
         });
       } catch {
@@ -99,7 +111,7 @@ const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode }) => {
           className={`flex-1 ${copyLinkSuccess || !canShare ? "btn-zap" : "btn-ghost"} py-3 text-sm`}
         >
           {copyLinkSuccess ? <FiCheck size={16} /> : <FiCopy size={16} />}
-          {copyLinkSuccess ? "Copied" : canShare ? "Copy link" : "Copy invite link"}
+          {copyLinkSuccess ? "Copied" : canShare ? "Copy link" : "Copy invite"}
         </button>
         {canShare && (
           <button onClick={handleShare} className="flex-1 btn-zap py-3 text-sm">
