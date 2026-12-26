@@ -17,7 +17,7 @@ interface Prices {
   cache_read: number;
 }
 
-interface AiConfig {
+export interface AiConfig {
   ready: boolean;
   reason?: string;
   provider?: "anthropic" | "openai";
@@ -240,7 +240,7 @@ async function reviewWithOpenAI(candidates: string[], cfg: AiConfig): Promise<Re
  * snapshot names), so it's looked up first and the configured price is the fallback.
  * Cached input is billed at the cache price; OpenAI counts it inside prompt tokens.
  */
-async function costUsd(admin: SupabaseClient, cfg: AiConfig, model: string | null, u: Usage): Promise<number> {
+export async function costUsd(admin: SupabaseClient, cfg: AiConfig, model: string | null, u: Usage): Promise<number> {
   let p = cfg.prices;
   if (model && model !== cfg.model) {
     const { data } = await admin.from("ai_models").select("input_usd, output_usd, cache_read_usd").eq("model", model).maybeSingle();

@@ -80,6 +80,12 @@ the migration is broken: fix it.
   app calls `room-play` `prepare` once a second player is in the room (and between rounds), and the result waits in `public.room_letters`.
   Starting a round never waits for the AI. Calls are capped per host and per day in `room-play`.
 
+- Custom avatars: admins draw them in the dashboard (`avatar-generate`, feature `avatar_generation`).
+  The AI writes drawing instructions, never code; `_shared/pixelart.ts` draws them with the same
+  shapes as `tools/character-art/draw.py`, and `_shared/character_examples.ts` holds real characters
+  it copies the style from. Only the description is sent. Drafts stay in `public.avatar_drafts`
+  until an admin assigns one.
+
 ## Flags and Notifications
 - Players read `public.feature_flags`; only admins change them. Gate new
   player-facing features behind a flag (`useFlags()` in the app).

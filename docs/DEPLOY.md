@@ -75,6 +75,7 @@ In the Supabase dashboard:
 4. For OpenAI, add the model under **AI models & prices** first. Use the exact
    model ID and the prices from your OpenAI account.
 5. In **AI features**, choose the key and model for the daily and game challenge reviews.
+   **Custom avatar drawing** starts off; it needs an OpenAI model (GPT-6 Luna by default).
 6. Turn on **ai_enabled**. The next 4am drop reviews the letters (up to three AI calls).
    Check **Daily challenge** in the panel the next morning.
 

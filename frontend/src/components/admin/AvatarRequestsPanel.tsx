@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
+import AvatarStudio, { AvatarDraft, draftFile } from "@/components/admin/AvatarStudio";
 import { getSupabase } from "@/lib/supabase";
 
 interface RequestRow {
@@ -50,6 +51,10 @@ export default function AvatarRequestsPanel() {
       <p className="text-white/50 text-sm">
         {open.length === 0 ? "No open requests." : `${open.length} waiting.`} The avatar_requests flag opens and closes the offer.
       </p>
+      <details className="glass !rounded-2xl p-4">
+        <summary className="text-sm font-bold cursor-pointer">Try an idea</summary>
+        <div className="mt-3"><AvatarStudio /></div>
+      </details>
       {open.map((r) => <OpenRequest key={r.id} row={r} onChanged={load} />)}
       {done.length > 0 && (
         <details className="glass !rounded-2xl p-4">
@@ -73,6 +78,7 @@ function Player({ row }: { row: RequestRow }) {
 
 function OpenRequest({ row, onChanged }: { row: RequestRow; onChanged: () => void }) {
   const [file, setFile] = useState<File | null>(null);
+  const [draftId, setDraftId] = useState<string>();
   const [preview, setPreview] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [declining, setDeclining] = useState(false);
@@ -90,10 +96,18 @@ function OpenRequest({ row, onChanged }: { row: RequestRow; onChanged: () => voi
   const choose = (f: File | undefined) => {
     setError(null);
     setFile(null);
+    setDraftId(undefined);
     if (!f) return;
     if (!EXTENSIONS[f.type]) return setError("Use a GIF, PNG, WebP or JPEG.");
     if (f.size > MAX_BYTES) return setError("That picture is over 2 MB.");
     setFile(f);
+  };
+
+  const pick = (d: AvatarDraft) => {
+    setError(null);
+    setFile(draftFile(d));
+    setDraftId(d.id);
+    setName(d.name);
   };
 
   const run = async (fn: () => Promise<void>) => {
@@ -157,6 +171,10 @@ function OpenRequest({ row, onChanged }: { row: RequestRow; onChanged: () => voi
         </>
       ) : (
         <>
+          <details>
+            <summary className="text-sm font-bold cursor-pointer">Draw it with AI</summary>
+            <div className="mt-3"><AvatarStudio request={row} onPick={pick} pickedId={draftId} /></div>
+          </details>
           <div className="flex items-center gap-3">
             {preview && (
               // eslint-disable-next-line @next/next/no-img-element

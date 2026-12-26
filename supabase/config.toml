@@ -402,6 +402,10 @@ verify_jwt = false
 [functions.ai-keys]
 verify_jwt = false
 
+# Checks the caller is in public.admins itself.
+[functions.avatar-generate]
+verify_jwt = false
+
 [functions.daily-play]
 verify_jwt = false
 

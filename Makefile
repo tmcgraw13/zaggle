@@ -375,6 +375,7 @@ functions-deploy:
 	supabase functions deploy room-play --no-verify-jwt
 	supabase functions deploy store --no-verify-jwt
 	supabase functions deploy notify --no-verify-jwt
+	supabase functions deploy avatar-generate --no-verify-jwt
 	@echo "Done. Check secrets with: supabase secrets list"
 
 secrets-prod:

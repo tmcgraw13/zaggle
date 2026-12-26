@@ -70,6 +70,9 @@ export default function CustomAvatarSection({ request, open, onUse }: Props) {
             Tell us what you want and we&apos;ll make an avatar only you can use. Free for a limited time, one per
             player.
           </p>
+          <p className="text-white/40 text-sm">
+            We may send your description to an AI service to draw it, so leave out personal details.
+          </p>
           <textarea
             className="field text-base resize-none"
             rows={3}

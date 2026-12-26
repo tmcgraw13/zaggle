@@ -84,7 +84,7 @@ tracking**, purpose **App Functionality**.
 | Contact Info | Phone Number | Sign-in code |
 | Identifiers | User ID | Account, username |
 | Identifiers | Device ID | Push notification token |
-| User Content | Other User Content | Display name shown to other players; custom avatar requests |
+| User Content | Other User Content | Display name shown to other players; custom avatar requests (the description may be sent to OpenAI to draw the avatar) |
 | User Content | Gameplay Content | Words, scores, streaks, wins |
 | Purchases | Purchase History | Owned characters |
 

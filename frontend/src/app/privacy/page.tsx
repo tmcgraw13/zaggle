@@ -17,7 +17,7 @@ export default function PrivacyPage() {
           friend adds you by phone number, they aren&apos;t told whether the number has an account.
         </li>
         <li><b>Display name, username and character</b>: shown to other players on leaderboards, in games, to friends and when someone searches for a player to add.</li>
-        <li><b>Custom avatar requests</b>: what you ask us to make. Only our team sees the request; the finished avatar is shown to other players when you use it.</li>
+        <li><b>Custom avatar requests</b>: what you ask us to make. Only our team, and the AI service that may draw it, sees the request; the finished avatar is shown to other players when you use it.</li>
         <li><b>Game activity</b>: words played, scores, streaks, wins, badges and daily challenge results, used for scoring and leaderboards. Friends can see your streaks and how many days and weeks you&apos;ve won, and your badges are shown on leaderboards and in game rooms.</li>
         <li><b>Friends</b>: who you&apos;ve added, plus friend requests, nudges, reports and blocks.</li>
         <li><b>Purchases</b>: which items you own. Payments are processed by Apple, Google or Stripe; we never see your card details.</li>
@@ -31,7 +31,8 @@ export default function PrivacyPage() {
         <li>Apple and Google (push notifications and in-app purchases), and Stripe (web purchases).</li>
         <li>
           OpenAI or Anthropic: we ask an AI model to review the letters for the daily challenge and for game rooms. Only the
-          letters are sent, never anything about players.
+          letters are sent, never anything about players. We may also use them to draw a custom avatar you ask for. Only your
+          description is sent, not your name, phone number or account, so please leave personal details out of it.
         </li>
       </ul>
       <p>We may disclose information if the law requires it.</p>
