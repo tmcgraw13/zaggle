@@ -999,7 +999,7 @@ function ChallengePanel({
                       {busy === `${date}:generate` ? "Generating…" : "New letters"}
                     </button>
                   )}
-                  {aiOn && (
+                  {aiOn && !live && (
                     <button className="btn-ghost py-2.5 px-4 text-sm" disabled={!!busy} onClick={() => invoke(date, "review")}>
                       {busy === `${date}:review` ? "Reviewing…" : "Re-run AI review"}
                     </button>
