@@ -71,10 +71,12 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
 
   const playing = room.status === "playing";
 
-  // While everyone waits, let the server get the next round's letters reviewed (if that's on).
+  // Once there's an opponent, let the server get the next round's letters reviewed while
+  // everyone waits (if that's on). A host alone in the lobby doesn't spend a review.
+  const canStart = room.players.length >= 2;
   useEffect(() => {
-    if (isHost && !playing) roomPlay({ action: "prepare", code: room.code }).catch(() => {});
-  }, [isHost, playing, room.code, room.round]);
+    if (isHost && canStart && !playing) roomPlay({ action: "prepare", code: room.code }).catch(() => {});
+  }, [isHost, canStart, playing, room.code, room.round]);
 
   const inRound = playing && room.me.in_round;
 
@@ -91,6 +93,7 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
               )}
               <ul className="glass !rounded-2xl p-4 space-y-2 text-sm text-white/60">
                 <li><span className="text-white font-semibold">Tap, drag or type</span> to spell words of 3+ letters.</li>
+                <li><span className="text-white font-semibold">Words must be in Zaggle&apos;s English word list</span>, with US and UK spellings.</li>
                 <li><span className="text-white font-semibold">Letters you use are replaced</span> by the next ones in line.</li>
                 <li><span className="text-white font-semibold">★ is a wildcard</span>: any letter you need.</li>
                 <li><span className="text-white font-semibold">Chain words within 8s</span> for up to 3x points.</li>
@@ -105,7 +108,7 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
                   A round is in progress. You&apos;ll play in the next one.
                 </p>
               ) : isHost ? (
-                <GameStartButton roomCode={room.code} canStart={room.players.length >= 2} />
+                <GameStartButton roomCode={room.code} canStart={canStart} />
               ) : (
                 <p className="text-center text-white/50 font-semibold py-4 animate-pulse">Waiting for the host to start…</p>
               )}

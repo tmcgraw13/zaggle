@@ -8,9 +8,10 @@
 //
 //   start    { code }         host only, with at least two players: a brand-new letter sequence for this room and round
 //                             (never the daily letters, never reused), same for everyone in it
-//   prepare  { code }         host's app, in the lobby and on the results screen: when the
-//                             "game_room_review" AI feature is on, have the AI pick the next
-//                             round's letters in the background. Starting never waits for it.
+//   prepare  { code }         host's app, in the lobby and on the results screen, once a second
+//                             player is in: when the "game_room_review" AI feature is on,
+//                             have the AI pick the next round's letters in the background.
+//                             Starting never waits for it.
 //   play     { code, word }   validate, score, refill from the room's sequence
 //   shuffle  { code }         swap 3 tiles for the next ones in the sequence
 //
@@ -34,6 +35,13 @@ const REVIEWS_PER_ROUND = 2;
 // letters checked by the dictionary only.
 const CALLS_PER_HOST_HOUR = 30;
 const CALLS_PER_DAY = 1000;
+
+async function enoughPlayers(admin: SupabaseClient, code: string): Promise<boolean> {
+  const { count, error } = await admin
+    .from("room_players").select("user_id", { count: "exact", head: true }).eq("room_code", code);
+  if (error) throw error;
+  return (count ?? 0) >= MIN_PLAYERS;
+}
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 
@@ -171,6 +179,8 @@ Deno.serve(async (req) => {
       if (room.status === "playing" && room.deadline && Date.now() < Date.parse(room.deadline)) {
         return json({ ok: true, reviewing: false });
       }
+      // No opponent yet, maybe never: don't spend a review on this room.
+      if (!await enoughPlayers(admin, code)) return json({ ok: true, reviewing: false });
       const { data: cfg } = await admin.rpc("get_ai_config", { p_feature: REVIEW_FEATURE });
       if (!cfg?.ready || await overLimit(admin, user.id)) return json({ ok: true, reviewing: false });
       // One review per round, however often the app asks.
@@ -188,10 +198,7 @@ Deno.serve(async (req) => {
       if (room.status === "playing" && room.deadline && Date.now() < Date.parse(room.deadline)) {
         return json({ error: "A round is already running" }, 409);
       }
-      const { count: players, error: countError } = await admin
-        .from("room_players").select("user_id", { count: "exact", head: true }).eq("room_code", code);
-      if (countError) throw countError;
-      if ((players ?? 0) < MIN_PLAYERS) return json({ error: "You need at least two players to start" }, 409);
+      if (!await enoughPlayers(admin, code)) return json({ error: "You need at least two players to start" }, 409);
 
       // Letters the AI picked for this round, if it's done; otherwise the dictionary's pick.
       const { data: prepared } = await admin

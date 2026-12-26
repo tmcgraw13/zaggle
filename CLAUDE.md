@@ -77,7 +77,7 @@ the migration is broken: fix it.
   runs hourly but only acts when the day's letters don't exist yet.
 
 - Game rooms use the same review (`_shared/review.ts`, feature `game_room_review`): the host's
-  app calls `room-play` `prepare` between rounds, and the result waits in `public.room_letters`.
+  app calls `room-play` `prepare` once a second player is in the room (and between rounds), and the result waits in `public.room_letters`.
   Starting a round never waits for the AI. Calls are capped per host and per day in `room-play`.
 
 ## Flags and Notifications
