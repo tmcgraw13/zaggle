@@ -20,6 +20,8 @@ export interface Slot {
 export interface Tile {
   container: PIXI.Container;
   letter: string;
+  /** For a wildcard: the letter the player typed it as. */
+  as: string | null;
   home: { x: number; y: number };
   slot: Slot | null;
 }
@@ -150,8 +152,13 @@ export class SlotManager {
   public getWord(): string {
     return this.slots
       .filter((s) => s.occupiedBy)
-      .map((s) => s.occupiedBy!.letter)
+      .map((s) => s.occupiedBy!.as ?? s.occupiedBy!.letter)
       .join("");
+  }
+
+  /** The same tiles as getWord(), with "_" for every wildcard. */
+  public getTileLetters(): string {
+    return this.getTilesInSlots().map((t) => t.letter).join("");
   }
 
   /**

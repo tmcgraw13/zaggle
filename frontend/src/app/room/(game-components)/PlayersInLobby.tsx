@@ -1,5 +1,7 @@
 import React from "react";
 import PlayerIcon from "./PlayerIcon";
+import Badges from "@/components/social/Badges";
+import { useFlags } from "@/lib/flags";
 import { Player } from "@/models/player";
 import { FiEdit2 } from "react-icons/fi";
 
@@ -15,6 +17,7 @@ const PlayersInLobby: React.FC<PlayersInLobbyProps> = ({
   currentPlayer,
   onEditProfile,
 }) => {
+  const showBadges = useFlags().badges;
   return (
     <div>
       <div className="flex items-baseline justify-between mb-3 px-1">
@@ -36,7 +39,10 @@ const PlayersInLobby: React.FC<PlayersInLobbyProps> = ({
               <div className="w-12 h-12">
                 <PlayerIcon icon={player.icon} />
               </div>
-              <span className="text-sm font-bold truncate max-w-full">{player.username}</span>
+              <span className="flex max-w-full items-center text-sm font-bold">
+                <span className="truncate">{player.username}</span>
+                {showBadges && <Badges badges={player.badges} />}
+              </span>
               <div className="flex gap-1 h-4">
                 {player.isLeader && <span className="chip bg-grape/25 text-grape-400">Host</span>}
                 {isMe && <span className="chip bg-zap/15 text-zap">You</span>}

@@ -10,31 +10,31 @@ const JoinGame: React.FC = () => {
 
   const handleJoinGame = (e?: React.FormEvent): void => {
     e?.preventDefault();
-    if (roomCode.trim()) {
-      router.push(`/room?code=${roomCode.toUpperCase()}`);
+    if (roomCode.length === 4) {
+      router.push(`/room?code=${roomCode}`);
     }
   };
 
   return (
-    <form onSubmit={handleJoinGame} className="flex gap-2">
+    <form onSubmit={handleJoinGame} className="flex items-center gap-2">
+      <label htmlFor="room-code" className="text-sm font-bold text-white/60 whitespace-nowrap">Have a code?</label>
       <input
+        id="room-code"
         type="text"
-        placeholder="ROOM CODE"
+        placeholder="ABCD"
         value={roomCode}
         onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
-        maxLength={6}
+        maxLength={4}
         autoCapitalize="characters"
         autoComplete="off"
-        className="field flex-1 min-w-0 text-center tracking-[0.3em] placeholder:tracking-[0.2em] placeholder:text-sm uppercase"
-        aria-label="Room code"
+        className="field flex-1 min-w-0 !py-2.5 !px-2 !text-base text-center tracking-[0.3em] uppercase"
       />
       <button
         type="submit"
-        disabled={roomCode.trim().length === 0}
-        className="btn-ghost px-5"
-        aria-label="Join game"
+        disabled={roomCode.length !== 4}
+        className="btn-ghost !px-4 !py-2.5 text-sm"
       >
-        <FiArrowRight size={22} />
+        Join <FiArrowRight size={16} />
       </button>
     </form>
   );

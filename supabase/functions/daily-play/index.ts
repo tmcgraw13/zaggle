@@ -12,9 +12,9 @@
 // The rules (scoring, dictionary, dealing) are in ../_shared/game.ts.
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import {
-  COMBO_WINDOW_S, FREE_SHUFFLE_MAX_WORDS, GRACE_MS, RUN_SECONDS, SHUFFLE_PENALTY,
-  canForm, comboMultiplier, countWords, difficultyBonus, inDictionary, json, corsHeaders,
-  randomIndex, refill, removeLetters, wordPoints,
+  COMBO_SLACK_MS, COMBO_WINDOW_S, FREE_SHUFFLE_MAX_WORDS, GRACE_MS, RUN_SECONDS, SHUFFLE_PENALTY,
+  claimedUserId, comboMultiplier, countWords, difficultyBonus, json, corsHeaders,
+  randomIndex, refill, removeTiles, resolveWord, showWord, tilesFor, upcoming, wordPoints,
 } from "../_shared/game.ts";
 
 const TIMEZONE = Deno.env.get("CHALLENGE_TIMEZONE") ?? "America/New_York";
@@ -45,7 +45,8 @@ interface Run {
   version: number;
 }
 
-function publicRun(run: Run, extra: Record<string, unknown> = {}) {
+/** `seq` is only used for the next few letters; the app never gets the whole sequence. */
+function publicRun(run: Run, seq: string, extra: Record<string, unknown> = {}) {
   return {
     run_id: run.id,
     challenge_date: run.challenge_date,
@@ -55,6 +56,7 @@ function publicRun(run: Run, extra: Record<string, unknown> = {}) {
     server_now: new Date().toISOString(),
     finished: Date.now() > Date.parse(run.deadline),
     hand: run.hand,
+    next: upcoming(seq, run.seq_index),
     score: run.score,
     combo: run.combo,
     max_combo: run.max_combo,
@@ -65,13 +67,20 @@ function publicRun(run: Run, extra: Record<string, unknown> = {}) {
   };
 }
 
+// A live challenge's letters never change, so each function instance reads them once.
+const sequences = new Map<string, string>();
+
 async function loadSequence(admin: SupabaseClient, day: string): Promise<string | null> {
+  const known = sequences.get(day);
+  if (known) return known;
   const { data } = await admin
     .from("daily_challenges")
     .select("letters, status")
     .eq("challenge_date", day)
     .maybeSingle();
-  return data?.status === "approved" ? (data.letters as string) : null;
+  if (data?.status !== "approved") return null;
+  sequences.set(day, data.letters as string);
+  return data.letters as string;
 }
 
 /** Write the new state only if nobody else updated the run meanwhile. */
@@ -99,8 +108,6 @@ Deno.serve(async (req) => {
   const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: authHeader } },
   });
-  const { data: { user } } = await asUser.auth.getUser();
-  if (!user) return json({ error: "Not signed in" }, 401);
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
   let body: { action?: string; run_id?: string; word?: string };
@@ -110,13 +117,25 @@ Deno.serve(async (req) => {
     return json({ error: "Bad request" }, 400);
   }
 
+  // Check who's asking and read their run at the same time: every round trip
+  // is a delay the player feels. Nothing is used until the check passes.
+  const claimed = claimedUserId(authHeader);
+  const [{ data: { user } }, prefetched] = await Promise.all([
+    asUser.auth.getUser(),
+    body.run_id && claimed
+      ? admin.from("daily_runs").select("*").eq("id", body.run_id).eq("user_id", claimed).maybeSingle()
+      : Promise.resolve({ data: null }),
+    loadSequence(admin, challengeDay()).catch(() => null), // warms the cache for the day being played
+  ]);
+  if (!user) return json({ error: "Not signed in" }, 401);
+
   try {
     // ---------------------------------------------------- start / resume
     if (body.action === "start") {
       const day = challengeDay();
       const { data: existing } = await admin
         .from("daily_runs").select("*").eq("user_id", user.id).eq("challenge_date", day).maybeSingle();
-      if (existing) return json(publicRun(existing as Run));
+      if (existing) return json(publicRun(existing as Run, (await loadSequence(admin, day)) ?? ""));
 
       const { data: banned } = await admin.rpc("is_banned", { p_user: user.id });
       if (banned) return json({ error: "This account can't play the daily challenge." }, 403);
@@ -145,25 +164,23 @@ Deno.serve(async (req) => {
         // Two starts at once: the unique (user, day) index lets one through.
         const { data: again } = await admin
           .from("daily_runs").select("*").eq("user_id", user.id).eq("challenge_date", day).maybeSingle();
-        if (again) return json(publicRun(again as Run));
+        if (again) return json(publicRun(again as Run, seq));
         throw error;
       }
-      return json(publicRun(created as Run));
+      return json(publicRun(created as Run, seq));
     }
 
     // ---------------------------------------------------- play / shuffle
     if (body.action !== "play" && body.action !== "shuffle") return json({ error: "Unknown action" }, 400);
     if (!body.run_id) return json({ error: "Missing run" }, 400);
 
-    const { data: found } = await admin
-      .from("daily_runs").select("*").eq("id", body.run_id).eq("user_id", user.id).maybeSingle();
-    if (!found) return json({ error: "Run not found" }, 404);
-    const run = found as Run;
+    const run = prefetched.data as Run | null;
+    if (!run || run.user_id !== user.id) return json({ error: "Run not found" }, 404);
+    const seq = (await loadSequence(admin, run.challenge_date)) ?? "";
     const now = Date.now();
     if (now > Date.parse(run.deadline) + GRACE_MS) {
-      return json({ ...publicRun(run), message: "Time's up" }, 409);
+      return json({ ...publicRun(run, seq), message: "Time's up" }, 409);
     }
-    const seq = (await loadSequence(admin, run.challenge_date)) ?? "";
 
     if (body.action === "shuffle") {
       const before = countWords(run.hand);
@@ -177,7 +194,7 @@ Deno.serve(async (req) => {
         score: Math.max(0, run.score - penalty),
       });
       if (!saved) return json({ error: "Busy, try again" }, 409);
-      return json(publicRun(saved, {
+      return json(publicRun(saved, seq, {
         message: penalty ? `Hand shuffled (-${penalty} pts)` : "Hand shuffled",
         penalty_applied: penalty > 0,
         penalty_amount: penalty,
@@ -188,21 +205,24 @@ Deno.serve(async (req) => {
     const word = String(body.word ?? "").toUpperCase();
     const breakCombo = async (message: string) => {
       const saved = run.combo ? await save(admin, run, { combo: 0, last_play_at: null }) : run;
-      return json(publicRun(saved ?? run, { message, valid: false }));
+      return json(publicRun(saved ?? run, seq, { message, valid: false }));
     };
     if (!/^[A-Z_]{3,7}$/.test(word)) return breakCombo("Words are 3 to 7 letters");
-    if (!canForm(run.hand, word)) return breakCombo("Letters used not in player hand");
-    if (!inDictionary(word)) return breakCombo("Invalid word");
+    const tiles = tilesFor(run.hand, word);
+    if (!tiles) return breakCombo("Letters used not in player hand");
+    const spelled = resolveWord(word);
+    if (!spelled) return breakCombo("Invalid word");
 
-    const base = wordPoints(word);
-    const withinWindow = run.last_play_at && now - Date.parse(run.last_play_at) <= COMBO_WINDOW_S * 1000;
+    const base = wordPoints(tiles); // wildcards score 0, whatever letter they stand for
+    const shown = showWord(tiles, spelled);
+    const withinWindow = run.last_play_at && now - Date.parse(run.last_play_at) <= COMBO_WINDOW_S * 1000 + COMBO_SLACK_MS;
     const combo = withinWindow ? run.combo + 1 : 1;
     const multiplier = comboMultiplier(combo);
     const comboBonus = Math.round(base * multiplier) - base;
     const toughBonus = difficultyBonus(countWords(run.hand));
     const points = base + comboBonus + toughBonus;
 
-    const dealt = refill(removeLetters(run.hand, word), seq, run.seq_index);
+    const dealt = refill(removeTiles(run.hand, tiles), seq, run.seq_index);
     const best = points > run.best_points;
     const saved = await save(admin, run, {
       hand: dealt.hand,
@@ -211,15 +231,16 @@ Deno.serve(async (req) => {
       combo,
       max_combo: Math.max(run.max_combo, combo),
       last_play_at: new Date(now).toISOString(),
-      words: [...run.words, { word, points }],
-      best_word: best ? word : run.best_word,
+      words: [...run.words, { word: shown, points }],
+      best_word: best ? spelled : run.best_word,
       best_points: best ? points : run.best_points,
     });
     if (!saved) return json({ error: "Busy, try again" }, 409);
 
-    return json(publicRun(saved, {
+    return json(publicRun(saved, seq, {
       message: "Valid word",
       valid: true,
+      swapped: dealt.swapped,
       base_points: base,
       combo_bonus: comboBonus,
       difficulty_bonus: toughBonus,

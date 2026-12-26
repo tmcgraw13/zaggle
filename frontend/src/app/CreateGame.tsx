@@ -25,9 +25,9 @@ const CreateGame: React.FC = () => {
 
   return (
     <>
-      <button onClick={handleCreateGame} disabled={busy} className="btn-zap w-full text-lg">
-        <FiPlay size={20} className="fill-current" />
-        {busy ? "Creating…" : "New Game"}
+      <button onClick={handleCreateGame} disabled={busy} className="btn-grape w-full">
+        <FiPlay size={18} className="fill-current" />
+        {busy ? "Creating…" : "Create a room"}
       </button>
       {error && <p className="text-rose-400 text-sm text-center mt-2">{error}</p>}
     </>

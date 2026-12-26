@@ -117,6 +117,11 @@ function ctx(): AudioContext | null {
   }
 }
 
+/** Start the audio engine ahead of time: the first start can freeze the page for a third of a second. */
+export function warmUpSound(): void {
+  ctx();
+}
+
 export function isMuted(): boolean {
   if (typeof window === "undefined") return true;
   return window.localStorage.getItem(MUTE_KEY) === "1";

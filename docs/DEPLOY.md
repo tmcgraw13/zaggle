@@ -50,8 +50,11 @@ make link REF=<project-ref>
 make db-push-prod        # all migrations
 make functions-deploy    # delete-account, daily-challenge, ai-keys, daily-play, notify
 make secrets-prod        # AI keys + push keys from pass (each one optional)
-make cron-setup-prod     # 4am drop + hourly reminders
+make cron-setup-prod     # daily letters + hourly reminders (required: nothing automatic runs without it)
 ```
+
+Use the Supabase CLI v2 (`brew install supabase/tap/supabase@2`). v3 rejects
+`supabase/config.toml` and points `db push` at the local database by default.
 
 In the Supabase dashboard:
 
@@ -72,7 +75,7 @@ In the Supabase dashboard:
 4. For OpenAI, add the model under **AI models & prices** first. Use the exact
    model ID and the prices from your OpenAI account.
 5. In **AI features**, choose the key and model for the daily challenge review.
-6. Turn on **ai_enabled**. The next 4am drop makes the day's single AI call.
+6. Turn on **ai_enabled**. The next 4am drop reviews the letters (up to three AI calls).
    Check **Daily challenge** in the panel the next morning.
 
 ## 5. Push notifications
@@ -107,6 +110,9 @@ Test it on a real phone before turning it on.
 Win tallies and streak flames are behind `wins_and_streaks`, which is on by
 default. Wins are recorded by the `record-friend-wins` database cron job, which
 the migration sets up; it needs no secrets.
+
+`new_years_theme` is off by default. Turn it on in the admin panel around New Year's
+and off again afterwards; it needs no deploy.
 
 ## 6. Store listings
 

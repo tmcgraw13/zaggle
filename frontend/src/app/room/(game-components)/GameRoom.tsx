@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Player } from "@/models/player";
 import { leaveRoom, resetRoom, toLocalTime, type RoomPlayer, type RoomState } from "@/lib/rooms";
+import { useFlags } from "@/lib/flags";
 import PlayersInLobby from "./PlayersInLobby";
 import GameStartButton from "./GameStartButton";
 import GameSharePanel from "./GameSharePanel";
@@ -16,10 +17,12 @@ interface GameRoomProps {
   onEditProfile?: () => void;
 }
 
-const toPlayer = (p: RoomPlayer, hand: string[] = []): Player => ({
+const toPlayer = (p: RoomPlayer, hand: string[] = [], next?: string[]): Player => ({
   username: p.display_name,
   score: p.score,
   hand,
+  next,
+  badges: p.badges,
   word_history: p.words,
   isLeader: p.is_host,
   icon: p.icon,
@@ -37,7 +40,7 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
   // The panel owns the hand during a round (from room-play responses), so it
   // only takes a fresh player when a new round starts.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const roundPlayer = useMemo(() => (meRow ? toPlayer(meRow, room.me.hand) : null), [room.round, room.me.in_round]);
+  const roundPlayer = useMemo(() => (meRow ? toPlayer(meRow, room.me.hand, room.me.next) : null), [room.round, room.me.in_round]);
   const startTime = useMemo(
     () => (room.started_at ? toLocalTime(room.started_at, room.server_now) : ""),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -52,6 +55,17 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
     leaveRoom(room.code).catch(() => {});
     router.push("/");
   }, [room.code, router]);
+
+  // First room game: show the badge that was just earned, with the results.
+  const flags = useFlags();
+  const hadBadge = useRef<boolean | null>(null);
+  const [newBadge, setNewBadge] = useState(false);
+  const hasBadge = !!meRow?.badges?.includes("game_room");
+  useEffect(() => {
+    if (!meRow) return;
+    if (hadBadge.current === false && hasBadge) setNewBadge(true);
+    hadBadge.current = hasBadge;
+  }, [meRow, hasBadge]);
 
   const playing = room.status === "playing";
   const inRound = playing && room.me.in_round;
@@ -68,10 +82,11 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
                 <PlayersInLobby players={players} isLeader={isHost} currentPlayer={myName} onEditProfile={onEditProfile} />
               )}
               <ul className="glass !rounded-2xl p-4 space-y-2 text-sm text-white/60">
-                <li><span className="text-white font-semibold">Drag or tap tiles</span> to spell words (3+ letters).</li>
+                <li><span className="text-white font-semibold">Tap, drag or type</span> to spell words of 3+ letters.</li>
+                <li><span className="text-white font-semibold">Letters you use are replaced</span> by the next ones in line.</li>
+                <li><span className="text-white font-semibold">★ is a wildcard</span>: any letter you need.</li>
                 <li><span className="text-white font-semibold">Chain words within 8s</span> for up to 3x points.</li>
-                <li><span className="text-white font-semibold">Use all 7 tiles</span> for a Zaggle bonus.</li>
-                <li><span className="text-white font-semibold">Everyone gets the same tiles</span>, in the same order.</li>
+                <li><span className="text-white font-semibold">Fresh letters every round</span>, the same for everyone in the room.</li>
               </ul>
             </div>
           </div>
@@ -95,7 +110,7 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
       {inRound && roundPlayer && startTime && (
         <div className="h-full overflow-hidden relative">
           {players.length > 1 && (
-            <div className="absolute left-2 top-1/2 -translate-y-1/2 z-40 w-32">
+            <div className="absolute left-2 lg:left-[calc(50%-26rem)] top-1/2 -translate-y-1/2 z-40 w-32">
               <Leaderboard
                 players={room.players.filter((p) => p.in_round).map((p) => toPlayer(p))}
                 currentPlayer={myName}
@@ -115,6 +130,7 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
         isLeader={isHost}
         onPlayAgain={handlePlayAgain}
         onLeaveGame={handleLeaveGame}
+        newBadge={flags.badges && newBadge ? "game_room" : undefined}
       />
     </div>
   );

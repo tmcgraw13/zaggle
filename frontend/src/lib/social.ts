@@ -25,6 +25,7 @@ export interface Friend {
   daily_wins: number;
   weekly_wins: number;
   best_streak: number;
+  badges?: string[];
 }
 
 export interface FriendRequest {
@@ -119,6 +120,8 @@ export interface DailyRun {
   server_now: string;
   finished: boolean;
   hand: string[];
+  /** The next few letters of the sequence, dealt as tiles are used. */
+  next?: string[];
   score: number;
   combo: number;
   max_combo: number;
@@ -128,6 +131,7 @@ export interface DailyRun {
   // play / shuffle extras
   message?: string;
   valid?: boolean;
+  swapped?: boolean;
   base_points?: number;
   combo_bonus?: number;
   difficulty_bonus?: number;

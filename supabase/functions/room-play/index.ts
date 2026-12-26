@@ -6,16 +6,17 @@
 // on the server. Each write fires a Realtime "changed" message on the room's
 // channel (see the rooms migration) and the app re-reads room_state().
 //
-//   start    { code }         host only: new letter sequence, same opening hand for everyone
+//   start    { code }         host only: a brand-new letter sequence for this room and round
+//                             (never the daily letters, never reused), same for everyone in it
 //   play     { code, word }   validate, score, refill from the room's sequence
 //   shuffle  { code }         swap 3 tiles for the next ones in the sequence
 //
 // The rules are the daily challenge's (../_shared/game.ts).
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import {
-  COMBO_WINDOW_S, FREE_SHUFFLE_MAX_WORDS, GRACE_MS, RUN_SECONDS, SHUFFLE_PENALTY,
-  canForm, comboMultiplier, corsHeaders, countWords, difficultyBonus, inDictionary, json,
-  randomIndex, randomSequence, refill, removeLetters, wordPoints,
+  COMBO_SLACK_MS, COMBO_WINDOW_S, FREE_SHUFFLE_MAX_WORDS, GRACE_MS, RUN_SECONDS, SHUFFLE_PENALTY,
+  claimedUserId, comboMultiplier, corsHeaders, countWords, difficultyBonus, funSequence, json,
+  randomIndex, refill, removeTiles, resolveWord, showWord, tilesFor, upcoming, wordPoints,
 } from "../_shared/game.ts";
 
 // Long enough that nobody runs out in 60 seconds; past the end the bag takes over.
@@ -48,6 +49,7 @@ interface Seat {
 function publicSeat(seat: Seat, room: Room, extra: Record<string, unknown> = {}) {
   return {
     hand: seat.hand,
+    next: upcoming(room.letters ?? "", seat.seq_index),
     score: seat.score,
     combo: seat.combo,
     max_combo: seat.max_combo,
@@ -87,8 +89,6 @@ Deno.serve(async (req) => {
   const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: authHeader } },
   });
-  const { data: { user } } = await asUser.auth.getUser();
-  if (!user) return json({ error: "Not signed in" }, 401);
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
   let body: { action?: string; code?: string; word?: string };
@@ -101,12 +101,20 @@ Deno.serve(async (req) => {
   if (!/^[A-Z]{4}$/.test(code)) return json({ error: "Missing room" }, 400);
 
   try {
-    const { data: roomRow } = await admin.from("rooms").select("*").eq("code", code).maybeSingle();
+    // Check who's asking and read their room and seat at the same time: every
+    // round trip is a delay the player feels. Nothing is used until the check passes.
+    const claimed = claimedUserId(authHeader);
+    const [{ data: { user } }, { data: roomRow }, { data: seatRow }] = await Promise.all([
+      asUser.auth.getUser(),
+      admin.from("rooms").select("*").eq("code", code).maybeSingle(),
+      claimed
+        ? admin.from("room_players").select("*").eq("room_code", code).eq("user_id", claimed).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+    if (!user) return json({ error: "Not signed in" }, 401);
     if (!roomRow) return json({ error: "Room not found" }, 404);
     const room = roomRow as Room;
-    const { data: seatRow } = await admin
-      .from("room_players").select("*").eq("room_code", code).eq("user_id", user.id).maybeSingle();
-    if (!seatRow) return json({ error: "You're not in this room" }, 403);
+    if (!seatRow || seatRow.user_id !== user.id) return json({ error: "You're not in this room" }, 403);
     const seat = seatRow as Seat;
 
     // ---------------------------------------------------- start
@@ -118,7 +126,7 @@ Deno.serve(async (req) => {
         return json({ error: "A round is already running" }, 409);
       }
 
-      const letters = randomSequence(SEQUENCE_LENGTH);
+      const { letters } = funSequence(SEQUENCE_LENGTH);
       const opening = refill([], letters, 0);
       const now = Date.now();
       const round = room.round + 1;
@@ -146,7 +154,9 @@ Deno.serve(async (req) => {
 
     // ---------------------------------------------------- play / shuffle
     if (body.action !== "play" && body.action !== "shuffle") return json({ error: "Unknown action" }, 400);
-    if (room.status !== "playing" || seat.round !== room.round || !room.deadline) {
+    // "finished" too: another player's app may close the round while this
+    // player's last word is still on its way. The deadline below still applies.
+    if (room.status === "lobby" || seat.round !== room.round || !room.deadline) {
       return json({ error: "You're not in this round" }, 409);
     }
     const now = Date.now();
@@ -180,18 +190,21 @@ Deno.serve(async (req) => {
       return json(publicSeat(saved ?? seat, room, { message, valid: false }));
     };
     if (!/^[A-Z_]{3,7}$/.test(word)) return breakCombo("Words are 3 to 7 letters");
-    if (!canForm(seat.hand, word)) return breakCombo("Letters used not in player hand");
-    if (!inDictionary(word)) return breakCombo("Invalid word");
+    const tiles = tilesFor(seat.hand, word);
+    if (!tiles) return breakCombo("Letters used not in player hand");
+    const spelled = resolveWord(word);
+    if (!spelled) return breakCombo("Invalid word");
 
-    const base = wordPoints(word);
-    const withinWindow = seat.last_play_at && now - Date.parse(seat.last_play_at) <= COMBO_WINDOW_S * 1000;
+    const base = wordPoints(tiles); // wildcards score 0, whatever letter they stand for
+    const shown = showWord(tiles, spelled);
+    const withinWindow = seat.last_play_at && now - Date.parse(seat.last_play_at) <= COMBO_WINDOW_S * 1000 + COMBO_SLACK_MS;
     const combo = withinWindow ? seat.combo + 1 : 1;
     const multiplier = comboMultiplier(combo);
     const comboBonus = Math.round(base * multiplier) - base;
     const toughBonus = difficultyBonus(countWords(seat.hand));
     const points = base + comboBonus + toughBonus;
 
-    const dealt = refill(removeLetters(seat.hand, word), seq, seat.seq_index);
+    const dealt = refill(removeTiles(seat.hand, tiles), seq, seat.seq_index);
     const saved = await save(admin, seat, {
       hand: dealt.hand,
       seq_index: dealt.index,
@@ -199,13 +212,14 @@ Deno.serve(async (req) => {
       combo,
       max_combo: Math.max(seat.max_combo, combo),
       last_play_at: new Date(now).toISOString(),
-      words: [...seat.words, { word, points }],
+      words: [...seat.words, { word: shown, points }],
     });
     if (!saved) return json({ error: "Busy, try again" }, 409);
 
     return json(publicSeat(saved, room, {
       message: "Valid word",
       valid: true,
+      swapped: dealt.swapped,
       base_points: base,
       combo_bonus: comboBonus,
       difficulty_bonus: toughBonus,

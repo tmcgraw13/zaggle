@@ -14,6 +14,7 @@ export interface RoomPlayer {
   in_round: boolean;
   score: number;
   words: string[];
+  badges?: string[];
   max_combo: number;
 }
 
@@ -26,11 +27,12 @@ export interface RoomState {
   deadline: string | null;
   server_now: string;
   players: RoomPlayer[];
-  me: { in_round: boolean; hand: string[]; combo: number };
+  me: { in_round: boolean; hand: string[]; next?: string[]; combo: number };
 }
 
 export interface SeatResult {
   hand: string[];
+  next?: string[];
   score: number;
   combo: number;
   max_combo: number;
@@ -39,6 +41,7 @@ export interface SeatResult {
   combo_window: number;
   message?: string;
   valid?: boolean;
+  swapped?: boolean;
   base_points?: number;
   points?: number;
   multiplier?: number;

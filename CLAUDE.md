@@ -23,7 +23,7 @@ against a localhost URL.
 | | `make migrate` | Apply pending migrations (safe) |
 | | `make env-local` | Write `frontend/.env.development.local` from the running stack |
 | | `make admin-grant PHONE=+15555550100` | Make a local player admin |
-| | `make cron-setup` / `make drop-now` | Wire / trigger the 4am daily-challenge drop (and hourly reminders) |
+| | `make cron-setup` / `make drop-now` | Wire / trigger the daily-challenge drop (hourly, creates letters at 4am) (and hourly reminders) |
 | **Local · Apps** | `make ios-local` / `make android-local` | Run the app in the simulator / emulator against local services |
 | **Production** | `make creds-show` | Show what a prod build would use (masked) |
 | | `make ios-prod` / `make ios-archive` | Build with prod creds, open Xcode / archive |
@@ -72,7 +72,9 @@ the migration is broken: fix it.
   costs are computed from that table, not hardcoded.
 - New AI features: add a row to `public.ai_features` in a migration and call
   `get_ai_config` with that feature name.
-- The daily challenge makes exactly one AI call per day, at the 4am drop.
+- The daily challenge makes at most three AI calls per drop: if the review finds no
+  letter set good enough, `daily-challenge` draws new ones and reviews again. The drop
+  runs hourly but only acts when the day's letters don't exist yet.
 
 ## Flags and Notifications
 - Players read `public.feature_flags`; only admins change them. Gate new
@@ -87,7 +89,13 @@ the migration is broken: fix it.
   scoring, and a private Realtime channel `room:ABCD` that says "changed"
   after every write (the app then re-reads `room_state`). Everyone in a round
   draws from the same letter sequence. Scoring rules are shared with the daily
-  challenge in `supabase/functions/_shared/game.ts`.
+  challenge in `supabase/functions/_shared/game.ts`, and mirrored in
+  `frontend/src/lib/gameRules.ts` so words score instantly on screen. The server's answer
+  wins, but change both files together or players will see corrections mid-round.
+- Every round in every room gets a brand-new letter sequence, made when it starts.
+- Wildcards are `_` in hands and lowercase letters in stored words (`CaT`); they score 0.
+- Badges are awarded by the database (`public.player_badges`); their names and icons are
+  in `frontend/src/lib/badges.ts`.
 - The word list is built by `python3 dictionary/build_dictionary.py`, which
   writes the app's and the functions' copies; never edit those by hand.
 - Rooms are `/room?code=ABCD` (not `/room/ABCD`) so the app can be a static

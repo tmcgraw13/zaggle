@@ -96,13 +96,13 @@ const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode }) => {
       <div className="flex gap-2 mt-6 max-w-xs mx-auto">
         <button
           onClick={handleCopyLink}
-          className={`flex-1 ${copyLinkSuccess ? "btn-zap" : "btn-ghost"} py-3 text-sm`}
+          className={`flex-1 ${copyLinkSuccess || !canShare ? "btn-zap" : "btn-ghost"} py-3 text-sm`}
         >
           {copyLinkSuccess ? <FiCheck size={16} /> : <FiCopy size={16} />}
-          {copyLinkSuccess ? "Copied" : "Copy link"}
+          {copyLinkSuccess ? "Copied" : canShare ? "Copy link" : "Copy invite link"}
         </button>
         {canShare && (
-          <button onClick={handleShare} className="flex-1 btn-ghost py-3 text-sm">
+          <button onClick={handleShare} className="flex-1 btn-zap py-3 text-sm">
             <FiShare2 size={16} />
             Invite
           </button>

@@ -96,6 +96,8 @@ interface Challenge {
   ai_review: {
     skipped?: string;
     candidates_reviewed?: number;
+    rounds?: number;
+    fallback?: string;
     verdict?: string;
     opening_hand_score?: number;
     issues?: { kind: string; detail: string }[];
@@ -208,6 +210,7 @@ function AdminDashboard() {
     load();
   }, [load]);
 
+  const reviewFeature = features.find((f) => f.feature === "daily_challenge_review");
   const aiOn = flags.find((f) => f.key === "ai_enabled")?.enabled ?? false;
 
   return (
@@ -322,7 +325,13 @@ function AdminDashboard() {
         {/* Daily challenge */}
         <section className="space-y-3">
           <h2 className="label">Daily challenge</h2>
-          <ChallengePanel challenges={challenges} aiOn={aiOn} onChanged={load} />
+          <ChallengePanel
+            challenges={challenges}
+            aiOn={aiOn && !!reviewFeature?.enabled}
+            models={models}
+            reviewModel={reviewFeature?.model}
+            onChanged={load}
+          />
         </section>
 
         {/* AI usage */}
@@ -893,10 +902,15 @@ function FeatureRow({
 function ChallengePanel({
   challenges,
   aiOn,
+  models,
+  reviewModel,
   onChanged,
 }: {
   challenges: Challenge[];
   aiOn: boolean;
+  models: AiModel[];
+  /** The model picked for reviews under AI features. */
+  reviewModel?: string;
   onChanged: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -904,6 +918,10 @@ function ChallengePanel({
   const today = isoDay(0);
   const tomorrow = isoDay(1);
   const days = [today, tomorrow];
+  // Name the model that really did the review. Providers answer with dated
+  // names ("gpt-x-2026-01-01"), so match on the longest known prefix.
+  const modelName = (id?: string) =>
+    (id && [...models].sort((a, b) => b.model.length - a.model.length).find((m) => id.startsWith(m.model))?.label) || id || "AI";
 
   const invoke = async (date: string, action: "generate" | "review") => {
     setBusy(`${date}:${action}`);
@@ -929,8 +947,8 @@ function ChallengePanel({
     <div className="space-y-3">
       <p className="text-white/50 text-sm">
         Drops automatically at 4am Eastern. {aiOn
-          ? "One Claude call reviews 3 letter sets and the best clean one goes live."
-          : "AI is off, so the drop publishes on the basic checks alone."}{" "}
+          ? `${modelName(reviewModel)} reviews 3 letter sets and the most fun clean one goes live. If none is good enough it gets 3 new sets, up to 3 calls.`
+          : "AI reviews are off, so the drop publishes the best set by the dictionary checks alone."}{" "}
         The buttons below are manual overrides; each AI review they trigger is an extra, logged call.
       </p>
       {error && <p className="text-rose-400 text-sm">{error}</p>}
@@ -950,7 +968,7 @@ function ChallengePanel({
               <>
                 <div className="flex flex-wrap gap-1">
                   {c.letters.slice(0, 7).split("").map((l, i) => (
-                    <span key={i} className="ztile w-8 h-8 text-base">{l === "_" ? "" : l}</span>
+                    <span key={i} className="ztile w-8 h-8 text-base">{l === "_" ? "★" : l}</span>
                   ))}
                   <span className="self-center text-white/40 text-xs font-mono ml-2 break-all">
                     {c.letters.slice(7, 40)}…
@@ -966,14 +984,20 @@ function ChallengePanel({
                     ) : (
                       <>
                         <p>
-                          <span className="font-bold">Claude: {c.ai_review.verdict}</span>
+                          <span className="font-bold">{modelName(c.ai_review.model)}: {c.ai_review.verdict}</span>
                           {c.ai_review.candidates_reviewed && (
                             <span className="text-white/50"> · picked from {c.ai_review.candidates_reviewed}</span>
+                          )}
+                          {(c.ai_review.rounds ?? 1) > 1 && (
+                            <span className="text-white/50"> · {c.ai_review.rounds} rounds</span>
                           )}
                           {c.ai_review.opening_hand_score != null && (
                             <span className="text-white/50"> · opening hand {c.ai_review.opening_hand_score}/5</span>
                           )}
                         </p>
+                        {c.ai_review.fallback === "best-available" && (
+                          <p className="text-amber-300 text-xs">None of the sets scored well enough, so this is the best of them.</p>
+                        )}
                         {c.ai_review.summary && <p className="text-white/60">{c.ai_review.summary}</p>}
                         {c.ai_review.issues?.map((iss, i) => (
                           <p key={i} className="text-amber-300 text-xs">! {iss.kind}: {iss.detail}</p>
@@ -1001,7 +1025,7 @@ function ChallengePanel({
                   )}
                   {aiOn && !live && (
                     <button className="btn-ghost py-2.5 px-4 text-sm" disabled={!!busy} onClick={() => invoke(date, "review")}>
-                      {busy === `${date}:review` ? "Reviewing…" : "Re-run AI review"}
+                      {busy === `${date}:review` ? "Reviewing…" : "Review again"}
                     </button>
                   )}
                 </div>

@@ -8,7 +8,9 @@ import { Player } from "@/models/player";
 import CountdownTimer from "@/components/CountdownTimer";
 import PixiTileRack, { PixiTileRackRef } from "./PixiTileRack";
 import { calculatePoints, formatPoints } from "@/utils/scoring";
-import { sfx, isMuted, setMuted } from "@/services/soundService";
+import { COMBO_WINDOW_MS, difficultyBonus, loadDictionary, predictPlay, type Dictionary } from "@/lib/gameRules";
+import type { PlayResult } from "./engines";
+import { sfx, isMuted, setMuted, warmUpSound } from "@/services/soundService";
 import { buzz } from "@/lib/haptics";
 
 const COMBO_LABELS = ["", "", "NICE", "GREAT", "AWESOME", "ON FIRE", "UNSTOPPABLE"];
@@ -26,17 +28,6 @@ interface ScorePopup {
 // Point penalty for manual shuffle
 const SHUFFLE_PENALTY = 5;
 
-// Difficulty bonus based on available words (fewer words = bigger bonus)
-// Free shuffle threshold: 15 words or less
-function getDifficultyBonus(wordCount: number): number {
-  if (wordCount === 1) return 15;      // Only 1 word possible - huge bonus!
-  if (wordCount <= 3) return 10;       // Very limited options
-  if (wordCount <= 5) return 7;        // Limited options
-  if (wordCount <= 9) return 4;        // Somewhat limited
-  if (wordCount <= 15) return 2;       // Slightly limited (free shuffle zone)
-  return 0;                            // 16+ words - no bonus
-}
-
 interface PlayerActionPanelProps {
   player: Player;
   gameCode: string;
@@ -45,6 +36,10 @@ interface PlayerActionPanelProps {
   engine?: GameEngine;
   /** Text under "Time!" when the clock runs out. */
   timeUpNote?: string;
+  /** Practice: no clock. */
+  untimed?: boolean;
+  /** Every word that counted, as it's played. `usedWildcard` if a wildcard was in it. */
+  onWord?: (play: { combo: number; usedWildcard: boolean }) => void;
 }
 
 const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
@@ -53,20 +48,19 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   startTime,
   engine,
   timeUpNote = "Tallying scores…",
+  untimed = false,
+  onWord,
 }) => {
   const eng = useMemo(() => engine ?? roomEngine(gameCode), [engine, gameCode]);
-  const [submittedInputs, setSubmittedInputs] = useState<string[]>(
-    player.word_history
-  );
   const [message, setMessage] = useState<string>("");
   const [current_player, setPlayer] = useState<Player>(player);
   const [error, setError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
-  const [dictionary, setDictionary] = useState<Set<string>>(new Set());
+  const [dictionary, setDictionary] = useState<Dictionary | null>(null);
   const [dictionaryLoaded, setDictionaryLoaded] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTimeUp, setIsTimeUp] = useState(false);
-  const [wordCount, setWordCount] = useState<number | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [isShuffling, setIsShuffling] = useState(false);
 
   // Juice / engagement state
@@ -81,7 +75,28 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   const comboExpiresAt = useRef(0);
   const popupId = useRef(0);
 
-  useEffect(() => setMutedState(isMuted()), []);
+  // Words are scored here first and confirmed by the server in the background,
+  // one at a time and in order. playerRef is always the newest state.
+  const playerRef = useRef<Player>(player);
+  const comboRef = useRef(0);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const waiting = useRef(0);
+  const epoch = useRef(0); // bumped when queued words no longer apply
+
+  const commit = useCallback((next: Player) => {
+    playerRef.current = next;
+    setPlayer(next);
+  }, []);
+  const history = current_player.words ?? current_player.word_history.map((word) => ({ word, points: calculatePoints(word) }));
+  const wordCount = useMemo(
+    () => (dictionary && current_player.hand?.length ? dictionary.count(current_player.hand) : null),
+    [dictionary, current_player.hand]
+  );
+
+  useEffect(() => {
+    setMutedState(isMuted());
+    warmUpSound();
+  }, []);
 
   const triggerFlash = useCallback((kind: "good" | "jackpot" | "bad") => {
     setFlash(kind);
@@ -101,6 +116,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
       const remaining = comboExpiresAt.current - Date.now();
       if (remaining <= 0) {
         if (combo >= 2) sfx.comboLost();
+        comboRef.current = 0;
         setCombo(0);
         setComboFraction(0);
       } else {
@@ -132,207 +148,240 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
     if (hasEndedGame.current) return;
     hasEndedGame.current = true;
     setIsTimeUp(true);
-    eng.timeUp();
+    // Let words that are still on their way land first (the server allows 2.5s).
+    Promise.race([queue.current, new Promise((r) => setTimeout(r, 2500))]).then(() => eng.timeUp());
   }, [eng]);
 
   // Reset game state when startTime changes (new game)
   useEffect(() => {
     hasEndedGame.current = false;
     setIsTimeUp(false);
+    comboRef.current = 0;
     setCombo(0);
     setComboFraction(0);
     setTimeLeft(null);
   }, [startTime]);
 
-  // Load dictionary on mount
+  // Load dictionary on mount. Without it the server still checks every word.
   useEffect(() => {
-    const loadDictionary = async () => {
-      try {
-        const response = await fetch("/curated_dictionary.json");
-        if (!response.ok) {
-          throw new Error("Failed to load dictionary");
-        }
-        const words: string[] = await response.json();
-        setDictionary(new Set(words.map((w) => w.toUpperCase())));
-        setDictionaryLoaded(true);
-        console.log(`Dictionary loaded: ${words.length} words`);
-      } catch (err) {
-        console.error("Failed to load dictionary:", err);
-        // Fallback: still allow gameplay, server will validate
-        setDictionaryLoaded(true);
-      }
+    let gone = false;
+    loadDictionary().then((d) => {
+      if (gone) return;
+      setDictionary(d);
+      setDictionaryLoaded(true);
+    });
+    return () => {
+      gone = true;
     };
-
-    loadDictionary();
   }, []);
 
-  // Handle word submission from PixiTileRack
-  const handleWordSubmit = useCallback(
-    async (word: string) => {
-      if (isSubmitting || isTimeUp) return;
-
-      setIsSubmitting(true);
-      setError(null);
-
-      // Calculate difficulty bonus before submission (based on current word count)
-      const difficultyBonus = wordCount !== null ? getDifficultyBonus(wordCount) : 0;
-
-      try {
-        const result = await eng.play(word.toLowerCase(), current_player, difficultyBonus);
-
-        if (result.message === "Valid word") {
-          const basePoints: number = result.base_points ?? calculatePoints(word);
-          const toughBonus: number = result.difficulty_bonus ?? difficultyBonus;
-          const totalPoints: number = result.points ?? basePoints + toughBonus;
-          const newCombo: number = result.combo ?? 1;
-          const windowMs = (result.combo_window ?? 8) * 1000;
-          const isSeven = word.length >= 7;
-
-          const parts = [`+${formatPoints(totalPoints)}`];
-          if (newCombo >= 2) parts.push(`x${result.multiplier} combo`);
-          if (toughBonus > 0) parts.push(`+${toughBonus} tough hand`);
-          setMessage(parts.join(" · "));
-
-          // Combo bookkeeping (server is authoritative on the multiplier)
-          setCombo(newCombo);
-          setComboWindowMs(windowMs);
-          comboExpiresAt.current = Date.now() + windowMs;
-          setComboFraction(1);
-
-          // Feedback
-          const big = isSeven || newCombo >= 5 || totalPoints >= 30;
-          const label = isSeven
-            ? "ZAGGLE! ALL 7"
-            : newCombo >= 2
-            ? `${comboLabel(newCombo)} x${result.multiplier}`
-            : "";
-          addPopup(totalPoints, label, big);
-          setScoreBump((n) => n + 1);
-          sfx.word(newCombo, word.length);
-          if (big) {
-            sfx.jackpot();
-            triggerFlash("jackpot");
-          } else {
-            triggerFlash("good");
-          }
-          buzz(big ? "big" : "tap");
-
-          console.log("New player data from server:", result.player);
-          console.log("New hand:", result.player.hand);
-          setPlayer(result.player);
-          setSubmittedInputs((prev) => [...prev, word.toUpperCase()]);
-
-          // Clear the tile rack
-          tileRackRef.current?.clearWord();
-
-        } else {
-          setMessage(combo >= 2 ? `${result.message} — combo lost!` : result.message);
-          if (combo >= 2) sfx.comboLost();
-          else sfx.invalid();
-          buzz("error");
-          setCombo(0);
-          setComboFraction(0);
-          triggerFlash("bad");
-          // Shake the tiles for invalid word
-          tileRackRef.current?.shakeInvalidWord();
-        }
-      } catch (err) {
-        if (err instanceof Error) {
-          setError(err.message);
-        } else {
-          setError("An unknown error occurred");
-        }
-        tileRackRef.current?.shakeInvalidWord();
-      } finally {
-        setIsSubmitting(false);
-      }
-    },
-    [current_player, eng, isSubmitting, isTimeUp, wordCount, combo, addPopup, triggerFlash]
-  );
-
-  // Handle word change (for real-time feedback)
-  const handleWordChange = useCallback(
-    (word: string, isValid: boolean, points: number) => {
-      // Clear previous message when word changes
-      if (word.length === 0) {
-        setMessage("");
-      }
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showNotice = useCallback((text: string) => {
+    setNotice(text);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(null), 2600);
+  }, []);
+  useEffect(
+    () => () => {
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
     },
     []
   );
 
-  // Update current_player when player prop changes
+  /** Points, combo, sound and new tiles for a word that counted. */
+  const celebrate = useCallback(
+    (word: string, result: PlayResult) => {
+      const points = result.points ?? 0;
+      const tough = result.difficulty_bonus ?? 0;
+      const newCombo = result.combo || 1;
+      const windowMs = result.combo_window ? result.combo_window * 1000 : COMBO_WINDOW_MS;
+      const isSeven = word.length >= 7;
+
+      const parts = [`+${formatPoints(points)}`];
+      if (newCombo >= 2) parts.push(`x${result.multiplier} combo`);
+      if (tough > 0) parts.push(`+${tough} tough hand`);
+      setError(null);
+      setMessage(parts.join(" · "));
+
+      comboRef.current = newCombo;
+      comboExpiresAt.current = Date.now() + windowMs;
+      setCombo(newCombo);
+      setComboWindowMs(windowMs);
+      setComboFraction(1);
+
+      const big = isSeven || newCombo >= 5 || points >= 30;
+      const label = isSeven ? "ZAGGLE! ALL 7" : newCombo >= 2 ? `${comboLabel(newCombo)} x${result.multiplier}` : "";
+      addPopup(points, label, big);
+      setScoreBump((n) => n + 1);
+      sfx.word(newCombo, word.length);
+      if (big) sfx.jackpot();
+      triggerFlash(big ? "jackpot" : "good");
+      buzz(big ? "big" : "tap");
+
+      tileRackRef.current?.spendWord();
+      commit(result.player);
+      if (result.swapped) showNotice("No words in that hand. Here are 3 free new tiles!");
+      const last = result.player.words?.[result.player.words.length - 1]?.word ?? "";
+      onWord?.({ combo: newCombo, usedWildcard: /[a-z_]/.test(last) });
+    },
+    [addPopup, commit, onWord, showNotice, triggerFlash]
+  );
+
+  const reject = useCallback(
+    (text: string) => {
+      const lost = comboRef.current >= 2;
+      setMessage(lost ? `${text} — combo lost!` : text);
+      if (lost) sfx.comboLost();
+      else sfx.invalid();
+      buzz("error");
+      comboRef.current = 0;
+      setCombo(0);
+      setComboFraction(0);
+      triggerFlash("bad");
+      tileRackRef.current?.shakeInvalidWord();
+    },
+    [triggerFlash]
+  );
+
+  /** A request failed, so we can't tell what the server has. Ask, and carry on from there. */
+  const recover = useCallback(async () => {
+    epoch.current++;
+    setIsSubmitting(true);
+    const expected = playerRef.current.word_history.length;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const fresh = await eng.sync(playerRef.current);
+        commit(fresh);
+        setError(null);
+        if (fresh.word_history.length < expected) showNotice("Connection hiccup. Your last word didn't count.");
+        setIsSubmitting(false);
+        return;
+      } catch {
+        setMessage("");
+        setError("Reconnecting…");
+        await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+      }
+    }
+    setError("No connection");
+    setIsSubmitting(false);
+  }, [commit, eng, showNotice]);
+
+  /** Confirm a word already shown as played. */
+  const confirm = useCallback(
+    (word: string) => {
+      const mine = epoch.current;
+      waiting.current++;
+      queue.current = queue.current.then(async () => {
+        try {
+          if (epoch.current !== mine) return;
+          const result = await eng.play(word, playerRef.current);
+          if (!result.valid) {
+            // The server disagrees: go back to what it has, dropping words played since.
+            epoch.current++;
+            commit(result.player);
+            reject(result.message);
+          } else if (waiting.current === 1) {
+            commit(result.player); // nothing newer on screen: take the server's version
+          }
+        } catch {
+          await recover();
+        } finally {
+          waiting.current--;
+        }
+      });
+    },
+    [commit, eng, recover, reject]
+  );
+
+  // Handle word submission from PixiTileRack
+  const handleWordSubmit = useCallback(
+    async (raw: string) => {
+      if (isSubmitting || isShuffling || isTimeUp) return;
+      const word = raw.toUpperCase();
+      const now = playerRef.current;
+      const comboBefore = Date.now() < comboExpiresAt.current ? comboRef.current : 0;
+
+      const play = dictionary && now.next ? predictPlay(dictionary, now.hand, now.next, word, comboBefore) : null;
+      if (play) {
+        const words = [...(now.words ?? now.word_history.map((w) => ({ word: w, points: calculatePoints(w) }))), play.word];
+        celebrate(word, {
+          valid: true,
+          message: "Valid word",
+          swapped: play.swapped,
+          combo: play.combo,
+          points: play.word.points,
+          multiplier: play.multiplier,
+          difficulty_bonus: play.bonus,
+          player: {
+            ...now,
+            hand: play.hand,
+            next: play.next,
+            score: now.score + play.word.points,
+            words,
+            word_history: words.map((w) => w.word),
+            combo: play.combo,
+          },
+        });
+        confirm(word);
+        return;
+      }
+
+      // Can't work it out here (no word list, or the next letters aren't known yet): wait for the server.
+      setIsSubmitting(true);
+      setError(null);
+      await queue.current;
+      try {
+        const result = await eng.play(word, playerRef.current);
+        if (result.valid) celebrate(word, result);
+        else {
+          commit(result.player);
+          reject(result.message);
+        }
+      } catch {
+        await recover();
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [celebrate, commit, confirm, dictionary, eng, isShuffling, isSubmitting, isTimeUp, recover, reject]
+  );
+
+  // The last word's points stay up until the next word is started.
+  const handleWordChange = useCallback((word: string) => {
+    if (word.length === 1) setMessage("");
+  }, []);
+
+  // A new round hands us a fresh player.
   useEffect(() => {
-    setPlayer(player);
-    setSubmittedInputs(player.word_history);
-  }, [player]);
+    epoch.current++;
+    commit(player);
+  }, [player, commit]);
 
-  // Perform shuffle (with or without penalty)
-  const performShuffle = useCallback(async (withPenalty: boolean) => {
+  const performShuffle = useCallback(async () => {
     if (isShuffling || isTimeUp) return;
-
     setIsShuffling(true);
     try {
-      const result = await eng.shuffle(current_player, withPenalty);
-      if (result.player) {
-        setPlayer(result.player);
-
-        // Show appropriate message
-        if (result.penalty_applied) {
-          setMessage(`-${result.penalty_amount} pts (shuffle)`);
-        } else {
-          setMessage("Auto-shuffled!");
-        }
-
-        // Clear the tile rack
-        tileRackRef.current?.clearWord();
-
-      }
+      await queue.current; // words first, then the shuffle
+      const result = await eng.shuffle(playerRef.current);
+      tileRackRef.current?.clearWord();
+      commit(result.player);
+      if (result.penalty_applied) setMessage(`-${result.penalty_amount} pts (shuffle)`);
+      else showNotice("Free shuffle: 3 new tiles");
     } catch (err) {
       console.error("Failed to shuffle hand:", err);
-      setError("Failed to shuffle letters");
+      await recover();
     } finally {
       setIsShuffling(false);
       isAutoShuffling.current = false;
     }
-  }, [eng, current_player, isShuffling, isTimeUp]);
+  }, [commit, eng, isShuffling, isTimeUp, recover, showNotice]);
 
-  // Fetch word count when hand changes and auto-shuffle if no words possible
+  // Never leave a player stuck: a hand with no words gets shuffled for them.
   useEffect(() => {
-    const fetchWordCount = async () => {
-      if (!current_player.hand || current_player.hand.length === 0) {
-        setWordCount(null);
-        return;
-      }
-
-      // Skip if already auto-shuffling
-      if (isAutoShuffling.current) return;
-
-      try {
-        const result = await eng.wordCount(current_player.hand);
-        setWordCount(result.count);
-
-        // Auto-shuffle if no words possible (no penalty)
-        if (result.count === 0 && !isTimeUp && !isShuffling) {
-          console.log("No words possible - auto-shuffling...");
-          isAutoShuffling.current = true;
-          performShuffle(false); // false = no penalty
-        }
-      } catch (err) {
-        console.error("Failed to get word count:", err);
-        setWordCount(null);
-      }
-    };
-
-    fetchWordCount();
-  }, [current_player.hand, isTimeUp, isShuffling, performShuffle, eng]);
-
-  // Handle manual shuffle button click (free if <= 15 words, otherwise penalty)
-  const handleShuffle = useCallback(async () => {
-    if (isShuffling || isTimeUp) return;
-    const applyPenalty = wordCount !== null && wordCount > 15;
-    await performShuffle(applyPenalty);
-  }, [performShuffle, isShuffling, isTimeUp, wordCount]);
+    if (wordCount !== 0 || isTimeUp || isShuffling || isAutoShuffling.current) return;
+    isAutoShuffling.current = true;
+    performShuffle();
+  }, [wordCount, isTimeUp, isShuffling, performShuffle]);
 
   if (!dictionaryLoaded) {
     return (
@@ -348,11 +397,21 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   return (
     <div className="h-full flex flex-col relative">
       {/* HUD */}
-      <div className="px-4 pt-2">
+      <div className="w-full max-w-xl mx-auto px-4 pt-2">
         <div className="glass !rounded-[1.75rem] flex items-center gap-3 pl-2 pr-4 py-2">
           {/* Timer */}
           <div className="w-14 h-14 flex-shrink-0">
-            <CountdownTimer startTime={startTime} onTimeUp={handleTimeUp} onTick={handleTick} />
+            {untimed ? (
+              <span
+                className="w-full h-full rounded-full border-4 border-white/10 flex items-center justify-center text-2xl font-black text-white/60"
+                role="img"
+                aria-label="No time limit"
+              >
+                ∞
+              </span>
+            ) : (
+              <CountdownTimer startTime={startTime} onTimeUp={handleTimeUp} onTick={handleTick} />
+            )}
           </div>
 
           {/* Center: message + word count */}
@@ -386,7 +445,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
                   {wordCount === 0 ? "Shuffling…" : wordCount === 1 ? "1 word possible" : `${wordCount}+ words possible`}
                 </span>
                 {wordCount > 0 && wordCount <= 15 && (
-                  <span className="chip bg-amber-300/15 text-amber-300">+{getDifficultyBonus(wordCount)} tough</span>
+                  <span className="chip bg-amber-300/15 text-amber-300">+{difficultyBonus(wordCount)} tough</span>
                 )}
               </div>
             )}
@@ -405,7 +464,8 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
         </div>
 
         {/* Combo meter */}
-        <div className="h-7 px-2 flex items-center gap-2">
+        <div className="h-9 px-2 flex items-center gap-3">
+        <div className="flex-1 min-w-0 flex items-center gap-2">
           {combo >= 2 ? (
             <>
               <span
@@ -434,7 +494,23 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
               </div>
             </>
           ) : (
-            <span className="text-[11px] font-semibold text-white/30">Chain words within 8s for up to 3x</span>
+            <span className="text-[11px] font-semibold text-white/40 truncate">Chain words within 8s for up to 3x</span>
+          )}
+        </div>
+          {/* The tiles you'll get next: used letters are replaced from here, in order. */}
+          {current_player.next && current_player.next.length > 0 && (
+            <div className="flex items-center gap-1 flex-shrink-0" aria-label={`Next letters: ${current_player.next.slice(0, 3).join(", ").replace(/_/g, "wildcard")}`}>
+              <span className="text-[10px] font-black uppercase tracking-[0.14em] text-white/40 mr-0.5">Next</span>
+              {current_player.next.slice(0, 3).map((l, i) => (
+                <span
+                  key={i}
+                  className={`ztile !rounded-md w-6 h-6 text-xs ${l === "_" ? "ztile-wild" : ""}`}
+                  style={{ opacity: 1 - i * 0.2 }}
+                >
+                  {l === "_" ? "★" : l}
+                </span>
+              ))}
+            </div>
           )}
         </div>
       </div>
@@ -480,15 +556,25 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
         ))}
       </div>
 
+      {notice && (
+        <p
+          key={notice}
+          role="status"
+          className="pointer-events-none absolute inset-x-0 top-[46%] z-20 mx-auto w-fit max-w-[16rem] rounded-2xl bg-grape px-4 py-2 text-center text-sm font-bold text-white shadow-lg animate-pop-in"
+        >
+          {notice}
+        </p>
+      )}
+
       {/* PixiTileRack - takes all remaining space */}
       <div className="flex-1 min-h-0 overflow-hidden">
         <PixiTileRack
           ref={tileRackRef}
           hand={current_player.hand || []}
-          dictionary={dictionary}
+          dictionary={dictionary?.words ?? null}
           onWordSubmit={handleWordSubmit}
           onWordChange={handleWordChange}
-          disabled={isSubmitting || isTimeUp}
+          disabled={isSubmitting || isShuffling || isTimeUp}
         />
       </div>
 
@@ -503,10 +589,10 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
       )}
 
       {/* Side tools: shuffle, sound, history */}
-      <div className="absolute right-3 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2">
+      <div className="absolute right-3 lg:right-[calc(50%-22rem)] top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2">
         {wordCount !== null && wordCount > 0 && !isTimeUp && (
           <button
-            onClick={handleShuffle}
+            onClick={performShuffle}
             disabled={isShuffling}
             className={`icon-btn w-11 h-11 disabled:opacity-50 ${
               wordCount <= 15 ? "!bg-zap/15 !border-zap/50 !text-zap" : ""
@@ -533,9 +619,9 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
           title="Your words"
         >
           <FiList size={18} />
-          {submittedInputs.length > 0 && (
+          {history.length > 0 && (
             <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zap text-ink text-[10px] font-black flex items-center justify-center">
-              {submittedInputs.length}
+              {history.length}
             </span>
           )}
         </button>
@@ -556,17 +642,17 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
             </button>
           </div>
           <div className="px-6 pb-6 pt-2">
-            {submittedInputs.length === 0 ? (
+            {history.length === 0 ? (
               <p className="text-white/40 text-center py-10 font-semibold">No words yet. Get spelling!</p>
             ) : (
               <div className="space-y-2">
-                {submittedInputs.map((word, index) => (
+                {history.map(({ word, points }, index) => (
                   <div
                     key={index}
                     className="flex justify-between items-center bg-white/[0.04] border border-white/[0.06] rounded-2xl px-4 py-3"
                   >
                     <span className="font-black tracking-[0.12em]">{word.toUpperCase()}</span>
-                    <span className="text-zap font-black tabular-nums">{calculatePoints(word)}</span>
+                    <span className="text-zap font-black tabular-nums">{points}</span>
                   </div>
                 ))}
               </div>

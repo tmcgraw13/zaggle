@@ -26,6 +26,7 @@ export const RUN_SECONDS = 60;
 export const GRACE_MS = 2500; // network slack for a word sent in the last second
 export const HAND_SIZE = 7;
 export const COMBO_WINDOW_S = 8;
+export const COMBO_SLACK_MS = 750; // so a combo the app showed isn't lost to a slow connection
 export const SHUFFLE_PENALTY = 5;
 export const FREE_SHUFFLE_MAX_WORDS = 15;
 
@@ -37,6 +38,17 @@ export const LENGTH_BONUS: Record<number, number> = { 3: 0, 4: 1, 5: 3, 6: 6, 7:
 
 export function wordPoints(word: string): number {
   return [...word].reduce((s, c) => s + (LETTER_VALUES[c] ?? 0), 0) + (LENGTH_BONUS[word.length] ?? 0);
+}
+
+/** Who the caller says they are, for looking rows up while auth.getUser() checks it. Never trust it alone. */
+export function claimedUserId(authHeader: string): string | null {
+  try {
+    const part = authHeader.replace(/^Bearer /i, "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const sub = JSON.parse(atob(part)).sub;
+    return typeof sub === "string" ? sub : null;
+  } catch {
+    return null;
+  }
 }
 
 export function comboMultiplier(combo: number): number {
@@ -55,58 +67,86 @@ export function difficultyBonus(count: number): number {
 // ------------------------------------------------------------ dictionary
 export const WORDS: string[] = (WORD_LIST as string[])
   .map((w) => w.toUpperCase())
-  .filter((w) => w.length >= 3 && w.length <= 7);
+  .filter((w) => /^[A-Z]{3,7}$/.test(w));
 export const DICT = new Set(WORDS);
 export const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
-export function letterCounts(letters: Iterable<string>): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const c of letters) m.set(c, (m.get(c) ?? 0) + 1);
-  return m;
-}
+// Letter counts for every word, 26 bytes each: scanning the whole list this
+// way takes a millisecond or two, against ~60 with a Map per word.
+const WORD_COUNTS = new Uint8Array(WORDS.length * 26);
+WORDS.forEach((w, i) => {
+  for (let k = 0; k < w.length; k++) WORD_COUNTS[i * 26 + w.charCodeAt(k) - 65]++;
+});
 
-/** Can `word` (may contain "_") be built from `hand`, blanks covering missing letters? */
-export function canForm(hand: string[], word: string): boolean {
-  const have = letterCounts(hand);
-  let blanks = have.get("_") ?? 0;
-  for (const [c, need] of letterCounts(word)) {
-    if (c === "_") continue;
-    const short = need - (have.get(c) ?? 0);
-    if (short > 0) blanks -= short;
+function handCounts(hand: Iterable<string>): { have: Uint8Array; blanks: number } {
+  const have = new Uint8Array(26);
+  let blanks = 0;
+  for (const c of hand) {
+    if (c === "_") blanks++;
+    else have[c.charCodeAt(0) - 65]++;
   }
-  blanks -= letterCounts(word).get("_") ?? 0;
-  return blanks >= 0;
+  return { have, blanks };
 }
 
-export function inDictionary(word: string): boolean {
-  if (!word.includes("_")) return DICT.has(word);
-  const chars = [...word];
-  const slots = chars.flatMap((c, i) => (c === "_" ? [i] : []));
-  const tryAt = (k: number): boolean => {
-    if (k === slots.length) return DICT.has(chars.join(""));
-    for (const l of ALPHABET) {
-      chars[slots[k]] = l;
-      if (tryAt(k + 1)) return true;
+/** Calls `visit` with the index of every dictionary word the hand can make. */
+function eachWord(hand: string[], visit: (index: number) => void): void {
+  const { have, blanks } = handCounts(hand);
+  for (let i = 0; i < WORDS.length; i++) {
+    let left = blanks;
+    for (let c = 0; c < 26 && left >= 0; c++) {
+      const short = WORD_COUNTS[i * 26 + c] - have[c];
+      if (short > 0) left -= short;
     }
-    chars[slots[k]] = "_";
-    return false;
-  };
-  return tryAt(0);
+    if (left >= 0) visit(i);
+  }
 }
 
 /** Number of dictionary words the hand can make (same rule as the game's word count). */
 export function countWords(hand: string[]): number {
   let n = 0;
-  for (const w of WORDS) if (canForm(hand, w)) n++;
+  eachWord(hand, () => n++);
   return n;
 }
 
-/** Remove the letters of `word` from `hand`, using blanks for letters it lacks. */
-export function removeLetters(hand: string[], word: string): string[] {
+/**
+ * The tiles that spell `word` from `hand`: the word itself, with "_" wherever a
+ * wildcard has to stand in. Null if the hand can't make it. A word may name the
+ * wildcard ("C_T") or the letter it stands for ("CAT"); either way that tile is
+ * a wildcard and scores 0.
+ */
+export function tilesFor(hand: string[], word: string): string | null {
   const left = [...hand];
+  let tiles = "";
   for (const c of word) {
     let i = left.indexOf(c);
     if (i < 0) i = left.indexOf("_");
+    if (i < 0) return null;
+    tiles += left.splice(i, 1)[0];
+  }
+  return tiles;
+}
+
+/** The dictionary word that `word` spells, with wildcards filled in. Null if there isn't one. */
+export function resolveWord(word: string): string | null {
+  const at = word.indexOf("_");
+  if (at < 0) return DICT.has(word) ? word : null;
+  for (const l of ALPHABET) {
+    const found = resolveWord(word.slice(0, at) + l + word.slice(at + 1));
+    if (found) return found;
+  }
+  return null;
+}
+
+/** How a played word is stored: wildcard letters in lowercase ("CaT"), so the app can mark them and count them as 0. */
+export function showWord(tiles: string, spelled: string): string {
+  return [...spelled].map((c, i) => (tiles[i] === "_" ? c.toLowerCase() : c)).join("");
+}
+
+/** Remove `tiles` (from tilesFor) from `hand`. */
+export function removeTiles(hand: string[], tiles: string): string[] {
+  const left = [...hand];
+  for (const c of tiles) {
+    const i = left.indexOf(c);
     if (i >= 0) left.splice(i, 1);
   }
   return left;
@@ -131,22 +171,105 @@ export function draw(seq: string, index: number): string {
   return index < seq.length ? seq[index] : BAG[randomIndex(BAG.length)];
 }
 
-/** Fill to 7 from the sequence; if no word is possible, swap tiles (free) until one is. */
-export function refill(hand: string[], seq: string, index: number): { hand: string[]; index: number } {
+/**
+ * Fill to 7 from the sequence; if no word is possible, swap tiles (free) until
+ * one is. `swapped` tells the app to say so. The app predicts this step to feel
+ * instant (frontend/src/lib/gameRules.ts), so change both together.
+ */
+export function refill(hand: string[], seq: string, index: number): { hand: string[]; index: number; swapped: boolean } {
   const h = [...hand];
   let i = index;
+  let swapped = false;
   while (h.length < HAND_SIZE) h.push(draw(seq, i++));
   for (let attempt = 0; attempt < 6 && countWords(h) === 0; attempt++) {
+    swapped = true;
     h.splice(0, 3);
     while (h.length < HAND_SIZE) h.push(draw(seq, i++));
   }
-  return { hand: h, index: i };
+  return { hand: h, index: i, swapped };
 }
 
+/**
+ * Letters sent ahead of time so the app can deal the next tiles without
+ * waiting for the server. Three full hands at most: nobody gets the whole sequence.
+ */
+const LOOKAHEAD = HAND_SIZE * 3;
+export function upcoming(seq: string, index: number): string[] {
+  return [...seq.slice(index, index + LOOKAHEAD)];
+}
 
-/** A fresh random letter sequence from the bag (for live rooms). */
+// ------------------------------------------------------------ fresh sequences
+/** A random letter sequence, drawn from the bag without replacement (refilled when empty). */
 export function randomSequence(length: number): string {
   let s = "";
-  for (let i = 0; i < length; i++) s += BAG[randomIndex(BAG.length)];
+  let bag: string[] = [];
+  while (s.length < length) {
+    if (bag.length === 0) bag = [...BAG];
+    s += bag.splice(randomIndex(bag.length), 1)[0];
+  }
   return s;
+}
+
+export interface SequenceStats {
+  /** Words the opening hand can make. */
+  opening: number;
+  /** Median words per hand over a simulated run. */
+  typical: number;
+  /** Hands with 5 words or fewer. */
+  tight: number;
+  /** Hands that had to be swapped because nothing could be made. */
+  dead: number;
+}
+
+const SIMULATED_WORDS = 12;
+
+/** Plays the sequence the way a person might (good words of up to 5 letters) and reports how it went. */
+export function simulate(seq: string): SequenceStats {
+  let dealt = { hand: [...seq.slice(0, HAND_SIZE)], index: HAND_SIZE, swapped: false };
+  const counts: number[] = [];
+  let dead = 0;
+  for (let turn = 0; turn < SIMULATED_WORDS; turn++) {
+    let n = 0;
+    let best = "";
+    let bestPoints = -1;
+    eachWord(dealt.hand, (i) => {
+      n++;
+      const w = WORDS[i];
+      if (w.length > 5) return;
+      const p = wordPoints(w);
+      if (p > bestPoints) [best, bestPoints] = [w, p];
+    });
+    counts.push(n);
+    if (dealt.swapped || n === 0) dead++;
+    const tiles = best ? tilesFor(dealt.hand, best)! : dealt.hand.slice(0, 3).join("");
+    dealt = refill(removeTiles(dealt.hand, tiles), seq, dealt.index);
+  }
+  const sorted = [...counts].sort((a, b) => a - b);
+  return {
+    opening: counts[0],
+    typical: sorted[Math.floor(sorted.length / 2)],
+    tight: counts.filter((c) => c <= 5).length,
+    dead,
+  };
+}
+
+/** Fun enough to play: an easy start, plenty of words most of the time, never stuck. */
+export function isFun(s: SequenceStats): boolean {
+  return s.opening >= 40 && s.typical >= 45 && s.tight <= 1 && s.dead === 0;
+}
+
+/**
+ * A brand-new sequence that plays well. Gives up after `tries` and returns the
+ * best one so far, to stay well inside the Edge Function's CPU limit.
+ */
+export function funSequence(length: number, tries = 8): { letters: string; stats: SequenceStats } {
+  let best: { letters: string; stats: SequenceStats } | null = null;
+  const rate = (s: SequenceStats) => Math.min(s.opening, s.typical) - 40 * s.tight - 200 * s.dead;
+  for (let i = 0; i < tries; i++) {
+    const letters = randomSequence(length);
+    const stats = simulate(letters);
+    if (isFun(stats)) return { letters, stats };
+    if (!best || rate(stats) > rate(best.stats)) best = { letters, stats };
+  }
+  return best!;
 }

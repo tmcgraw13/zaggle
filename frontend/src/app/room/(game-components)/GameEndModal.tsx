@@ -6,6 +6,8 @@ import { sfx } from "@/services/soundService";
 import { logEvent } from "@/lib/events";
 import { Player } from "@/models/player";
 import { calculatePoints, formatPoints } from "@/utils/scoring";
+import { BADGES } from "@/lib/badges";
+import Badges from "@/components/social/Badges";
 import PlayerIcon from "./PlayerIcon";
 
 interface GameEndModalProps {
@@ -15,6 +17,8 @@ interface GameEndModalProps {
   onPlayAgain?: () => void;
   onLeaveGame?: () => void;
   isVisible: boolean;
+  /** A badge earned in this game. */
+  newBadge?: string;
 }
 
 interface PlayerStats extends Player {
@@ -83,6 +87,7 @@ const GameEndModal: React.FC<GameEndModalProps> = ({
   onPlayAgain,
   onLeaveGame,
   isVisible,
+  newBadge,
 }) => {
   const [showConfetti, setShowConfetti] = useState(false);
   const [record, setRecord] = useState<GameRecordResult | null>(null);
@@ -211,6 +216,11 @@ const GameEndModal: React.FC<GameEndModalProps> = ({
             {record?.newBestScore && (
               <p className="inline-block mt-4 chip bg-zap text-ink text-xs px-3 py-1 animate-pop-in">
                 {"\u{1F3C6}"} New personal best
+              </p>
+            )}
+            {newBadge && BADGES[newBadge] && (
+              <p className="mt-4 flex items-center justify-center gap-2 text-sm font-bold animate-pop-in">
+                New badge on your profile: <Badges badges={[newBadge]} labelled />
               </p>
             )}
           </div>

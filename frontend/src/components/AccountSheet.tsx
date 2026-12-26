@@ -11,6 +11,8 @@ import Sheet from "./Sheet";
 import CharacterPicker from "./CharacterPicker";
 import CustomAvatarSection from "./CustomAvatarSection";
 import NotificationsRow from "./NotificationsRow";
+import Badges from "./social/Badges";
+import { useMyBadges } from "@/lib/badges";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import { useAuth } from "./auth/AuthProvider";
 import { IconType } from "@/utils/randomIcon";
@@ -32,6 +34,7 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [section, setSection] = useState<SectionId | null>(null);
   const flags = useFlags();
+  const badges = useMyBadges();
   const ownsLimited = useOwnedCharacters().length > 0;
   const request = useAvatarRequests()[0];
 
@@ -69,6 +72,7 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
           <div className="flex-1 min-w-0">
             <h2 className="text-2xl font-black truncate">{name.trim() || profile.display_name}</h2>
             {profile.username && <p className="text-white/45 text-sm font-semibold">@{profile.username}</p>}
+            {flags.badges && badges.length > 0 && <div className="mt-1.5"><Badges badges={badges} labelled /></div>}
           </div>
           <button className="icon-btn w-9 h-9 flex-shrink-0" onClick={onClose} aria-label="Close">
             <FiX size={18} />

@@ -1,13 +1,15 @@
 "use client";
 import { useEffect, useState } from "react";
-import CreateGame from "./CreateGame";
-import JoinGame from "./JoinGame";
+import Link from "next/link";
+import { FiHelpCircle } from "react-icons/fi";
 import Logo from "@/components/Logo";
 import AccountButton from "@/components/AccountButton";
 import SignIn from "@/components/auth/SignIn";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { loadStats, PersonalStats } from "@/utils/personalStats";
 import DailyCard from "@/components/social/DailyCard";
+import ChallengeCard from "@/components/ChallengeCard";
+import { NewYearCountdown, NewYearGreeting } from "@/components/NewYearTheme";
 import NavLinks from "@/components/social/NavLinks";
 import { useFlags } from "@/lib/flags";
 
@@ -30,24 +32,26 @@ export default function GameDashboard() {
         </div>
       )}
 
-      <div className="min-h-full flex flex-col items-center justify-center px-5 py-10">
+      <div className="relative min-h-full flex flex-col items-center justify-center px-5 pt-16 pb-10">
         <Logo size="lg" animate />
 
         {status === "ready" ? (
           <>
+            <NewYearCountdown />
             <p className="mt-8 text-center text-white/60 text-lg leading-snug max-w-[18rem] animate-fade-up" style={{ animationDelay: "450ms" }}>
               Hey <span className="text-white font-bold">{profile?.display_name}</span>.
               <br />
+              <NewYearGreeting />
               <span className="text-white font-semibold">Ready to spell fast?</span>
             </p>
 
-            <div className="w-full max-w-xs mt-10 space-y-3 animate-fade-up" style={{ animationDelay: "550ms" }}>
+            <div className="w-full max-w-sm mt-8 space-y-3 animate-fade-up" style={{ animationDelay: "550ms" }}>
               <DailyCard />
-              {flags.live_games && (
-                <>
-                  <CreateGame />
-                  <JoinGame />
-                </>
+              {flags.live_games && <ChallengeCard />}
+              {flags.practice_round && (
+                <Link href="/practice" className="ny-solid mx-auto flex w-fit items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-bold text-white/70 hover:text-white">
+                  <FiHelpCircle size={16} /> How to play
+                </Link>
               )}
             </div>
 

@@ -1,19 +1,21 @@
 // Daily challenge letters.
 //
-// 4AM DROP (pg_cron, header x-cron-secret): POST { action: "drop" }
-//   Creates today's challenge if it doesn't exist yet. Three candidate letter
-//   sets are drawn and, when the `ai_enabled` flag is on, Claude reviews all
-//   three in ONE call and picks the best clean one, which goes live right away.
-//   - AI off           -> first candidate that passes the basic checks goes live.
-//   - AI call fails    -> same, so the challenge still drops; the error is shown
-//                         in the admin panel and logged in ai_usage.
-//   - AI rejects all 3 -> held as "needs_attention" for you to fix in the panel.
-//   Re-running is a no-op once today's challenge exists, so cron can fire twice
-//   (it does, to cover daylight saving) without a second AI call.
+// DROP (pg_cron, every hour, header x-cron-secret): POST { action: "drop" }
+//   Creates today's challenge if it doesn't exist yet, so letters arrive at 4am
+//   and a missed run is made up an hour later. Once they exist it's a no-op.
+//   Three candidates are drawn, each played through by the dictionary first
+//   (../_shared/game.ts, funSequence) so dull or stuck ones never get further.
+//   When `ai_enabled` is on, the AI then reviews all three in one call:
+//   - It approves one that scores MIN_SCORE or better -> that one goes live.
+//   - Nothing is good enough -> three new candidates and another review, up to
+//     MAX_REVIEWS calls. After that the best inoffensive one goes live.
+//   - AI off, or every call failed -> the best candidate by the dictionary goes
+//     live; the error is shown in the admin panel and logged in ai_usage.
+//   - Everything reviewed was offensive -> held as "needs_attention".
 //
 // ADMIN (signed-in admin): POST { action: "generate" | "review", date?: "YYYY-MM-DD" }
-//   Manual overrides from the admin panel. Each one is an extra, logged AI call
-//   when AI is on.
+//   Manual overrides from the admin panel, with extra, logged AI calls when AI is
+//   on. "review" checks the current letters and replaces them if they fail.
 //
 // Dates are challenge days in CHALLENGE_TIMEZONE (default America/New_York) that
 // roll over at DROP_HOUR (default 4am), so players keep yesterday's letters
@@ -22,6 +24,7 @@ import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk@1.24.0";
 import { betaZodOutputFormat } from "npm:@anthropic-ai/sdk@1.24.0/helpers/beta/zod";
 import { z } from "npm:zod@4";
+import { funSequence, simulate } from "../_shared/game.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -32,51 +35,17 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
 // ---------------------------------------------------------------- letters
-// Same tile bag as ../_shared/game.ts (Scrabble distribution + 2 blanks).
-const BAG_COUNTS: Record<string, number> = {
-  A: 9, B: 2, C: 2, D: 4, E: 12, F: 2, G: 3, H: 2, I: 9, J: 1, K: 1, L: 4, M: 2,
-  N: 6, O: 8, P: 2, Q: 1, R: 6, S: 4, T: 6, U: 4, V: 2, W: 2, X: 1, Y: 2, Z: 1, _: 2,
-};
-const BAG = Object.entries(BAG_COUNTS).flatMap(([l, n]) => Array(n).fill(l) as string[]);
 const SEQUENCE_LENGTH = 150; // far more than anyone plays in 60 seconds
-const VOWELS = new Set(["A", "E", "I", "O", "U"]);
-
-function randomInt(max: number): number {
-  const buf = new Uint32Array(1);
-  crypto.getRandomValues(buf);
-  return buf[0] % max;
-}
-
-function drawSequence(): string {
-  const out: string[] = [];
-  let bag = [...BAG];
-  while (out.length < SEQUENCE_LENGTH) {
-    if (bag.length === 0) bag = [...BAG];
-    out.push(bag.splice(randomInt(bag.length), 1)[0]);
-  }
-  return out.join("");
-}
-
-/** Cheap checks before spending any AI tokens: a playable opening hand. */
-function passesBasicChecks(letters: string): boolean {
-  const hand = letters.slice(0, 7).split("");
-  const vowels = hand.filter((l) => VOWELS.has(l) || l === "_").length;
-  return vowels >= 2 && vowels <= 4 && !(hand.includes("Q") && !hand.includes("U") && !hand.includes("_"));
-}
-
-function generateLetters(): string {
-  for (let i = 0; i < 50; i++) {
-    const letters = drawSequence();
-    if (passesBasicChecks(letters)) return letters;
-  }
-  return drawSequence();
-}
-
 const CANDIDATES = 3;
+const drawCandidates = () => Array.from({ length: CANDIDATES }, () => funSequence(SEQUENCE_LENGTH).letters);
 
 // ---------------------------------------------------------------- AI review
 const FEATURE = "daily_challenge_review";
 const DEFAULT_MODEL = "claude-opus-5-5";
+const MAX_REVIEWS = 3; // AI calls per drop, counting failed ones
+const MIN_SCORE = 3; // opening-hand score (1-5) a sequence needs to go live
+const CALL_TIMEOUT_MS = 40_000;
+const NO_NEW_CALL_AFTER_MS = 65_000; // the whole drop has to fit in the cron call's 120 seconds
 
 interface Prices {
   input: number;
@@ -116,7 +85,7 @@ const CandidateReviewSchema = z.object({
   opening_hand_score: z.number().int(),
   issues: z.array(
     z.object({
-      kind: z.enum(["offensive", "unplayable", "too_hard", "other"]),
+      kind: z.enum(["offensive", "unplayable", "too_hard", "dull", "other"]),
       detail: z.string(),
     }),
   ),
@@ -136,14 +105,23 @@ Reject the sequence if any of these is true:
 - offensive: a slur, sexual term, or other word that would embarrass the game appears as a contiguous run of letters, or is obviously formable from the opening hand.
 - unplayable: the opening hand can't make a common 3+ letter word.
 - too_hard: the first ~30 letters are badly unbalanced (long runs with no vowels, Q with no U or blank nearby, a pile-up of J/K/Q/X/Z).
+- dull: a run that would be a slog: mostly one-point letters with nothing satisfying to spell, or the same few letters again and again.
 
-Otherwise approve it. Ordinary randomness is fine; only flag real problems.
+Otherwise approve it. If you reject all of them, new candidates are drawn and you review again. Ordinary randomness is fine; only flag real problems.
+
+Each candidate comes with counts from the game's own dictionary: how many words the opening hand makes and how a simulated run went. Trust them over your own estimate of what can be spelled.
 
 Review every candidate. Score each opening hand from 1 (barely playable) to 5 (lots of good words). Set chosen_candidate to the number of the approved candidate that will be most fun to play, or null if none is approved. Keep the summary to one or two sentences about the chosen one.`;
 
 function candidatesPrompt(candidates: string[]): string {
   return candidates
-    .map((l, i) => `Candidate ${i + 1}\nOpening hand: ${l.slice(0, 7)}\nFull sequence (${l.length} letters):\n${l}`)
+    .map((l, i) => {
+      const s = simulate(l);
+      return `Candidate ${i + 1}\nOpening hand: ${l.slice(0, 7)}\n` +
+        `Dictionary: opening hand makes ${s.opening} words; a typical hand makes ${s.typical}; ` +
+        `${s.tight} of 12 hands were tight (5 words or fewer), ${s.dead} had none\n` +
+        `Full sequence (${l.length} letters):\n${l}`;
+    })
     .join("\n\n");
 }
 
@@ -155,7 +133,7 @@ async function reviewWithClaude(candidates: string[], cfg: AiConfig): Promise<Re
     return { review: null, status: "error", model: null, usage: empty, error: "No API key: add one in the admin panel" };
   }
   const model = cfg.model ?? DEFAULT_MODEL;
-  const client = new Anthropic({ apiKey });
+  const client = new Anthropic({ apiKey, timeout: CALL_TIMEOUT_MS, maxRetries: 0 });
   // If a safety classifier declines, Opus/Sonnet retry on a fallback model
   // inside the same call. Haiku has no server-side fallback.
   const fallback = model.startsWith("claude-haiku")
@@ -224,7 +202,7 @@ const REVIEW_JSON_SCHEMA = {
               additionalProperties: false,
               required: ["kind", "detail"],
               properties: {
-                kind: { type: "string", enum: ["offensive", "unplayable", "too_hard", "other"] },
+                kind: { type: "string", enum: ["offensive", "unplayable", "too_hard", "dull", "other"] },
                 detail: { type: "string" },
               },
             },
@@ -247,6 +225,7 @@ async function reviewWithOpenAI(candidates: string[], cfg: AiConfig): Promise<Re
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
       // Exactly what leaves Zaggle: the review rules and the three letter
       // sequences. No player data, ids or dates. Not stored by OpenAI, reply
       // forced into the strict schema below, and capped in size.
@@ -322,29 +301,10 @@ function challengeDay(offsetDays = 0): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(d);
 }
 
-/**
- * Draw candidates, run at most one AI review, and decide what to save.
- * Returns the row fields for daily_challenges.
- */
-async function decide(
-  admin: SupabaseClient,
-  candidates: string[],
-  triggeredBy: string | null,
-  autoPublish: boolean,
-): Promise<{ letters: string; status: string; ai_review: Record<string, unknown> | null; reviewed_by: string | null }> {
-  const fallback = candidates.find(passesBasicChecks) ?? candidates[0];
-  const unreviewed = autoPublish ? "approved" : "pending";
+type Decision = { letters: string; status: string; ai_review: Record<string, unknown> | null; reviewed_by: string | null };
 
-  const cfg = await getAiConfig(admin);
-  if (!cfg.ready) {
-    return {
-      letters: fallback,
-      status: unreviewed,
-      ai_review: cfg.reason ? { skipped: cfg.reason } : null,
-      reviewed_by: autoPublish ? "basic-checks" : null,
-    };
-  }
-
+/** One logged AI call. */
+async function reviewOnce(admin: SupabaseClient, cfg: AiConfig, candidates: string[], triggeredBy: string | null) {
   const started = Date.now();
   const result = cfg.provider === "openai"
     ? await reviewWithOpenAI(candidates, cfg)
@@ -362,53 +322,120 @@ async function decide(
     latency_ms: Date.now() - started,
     triggered_by: triggeredBy,
   });
+  return result;
+}
 
-  if (!result.review) {
-    // Keep the game running: publish on the basic checks and surface the error.
-    return {
-      letters: fallback,
-      status: unreviewed,
-      ai_review: { error: result.error, fallback: "basic-checks" },
-      reviewed_by: autoPublish ? "basic-checks" : null,
-    };
+/**
+ * Review candidates, drawing new ones while none is good enough, and decide
+ * what to save. Returns the row fields for daily_challenges.
+ */
+async function decide(
+  admin: SupabaseClient,
+  first: string[],
+  triggeredBy: string | null,
+  autoPublish: boolean,
+): Promise<Decision> {
+  const unreviewed = {
+    letters: first[0], // every drawn candidate already played well in simulation
+    status: autoPublish ? "approved" : "pending",
+    reviewed_by: autoPublish ? "basic-checks" : null,
+  };
+  const cfg = await getAiConfig(admin);
+  if (!cfg.ready) return { ...unreviewed, ai_review: cfg.reason ? { skipped: cfg.reason } : null };
+
+  const began = Date.now();
+  let candidates = first;
+  let calls = 0;
+  let reviewed = 0;
+  let lastError: string | undefined;
+  let lastReview: { review: Review; model: string | null } | null = null;
+  // Best one that wasn't good enough but isn't offensive, in case nothing is.
+  let runnerUp: { letters: string; entry: Review["candidates"][number]; summary: string; model: string | null } | null = null;
+
+  while (calls < MAX_REVIEWS && (calls === 0 || Date.now() - began < NO_NEW_CALL_AFTER_MS)) {
+    const result = await reviewOnce(admin, cfg, candidates, triggeredBy);
+    calls++;
+    if (!result.review) {
+      lastError = result.error; // same candidates again: the AI never judged them
+      continue;
+    }
+    const { review } = result;
+    reviewed += candidates.length;
+    lastReview = { review, model: result.model };
+
+    const entries = review.candidates.filter((c) => candidates[c.candidate - 1]);
+    const good = entries
+      .filter((c) => c.verdict === "approve" && c.opening_hand_score >= MIN_SCORE)
+      .sort((a, b) =>
+        Number(b.candidate === review.chosen_candidate) - Number(a.candidate === review.chosen_candidate) ||
+        b.opening_hand_score - a.opening_hand_score
+      )[0];
+    if (good) {
+      return {
+        letters: candidates[good.candidate - 1],
+        status: "approved",
+        ai_review: {
+          verdict: "approve",
+          opening_hand_score: good.opening_hand_score,
+          issues: good.issues,
+          summary: review.summary,
+          candidates_reviewed: reviewed,
+          rounds: calls,
+          model: result.model,
+        },
+        reviewed_by: "ai",
+      };
+    }
+    for (const c of entries) {
+      if (c.issues.some((i) => i.kind === "offensive")) continue;
+      // A rejection with no reason given can't be ruled inoffensive.
+      if (c.verdict === "reject" && c.issues.length === 0) continue;
+      if (!runnerUp || c.opening_hand_score > runnerUp.entry.opening_hand_score) {
+        runnerUp = { letters: candidates[c.candidate - 1], entry: c, summary: review.summary, model: result.model };
+      }
+    }
+    candidates = drawCandidates();
   }
 
-  const review = result.review;
-  const chosen = review.chosen_candidate;
-  const chosenReview = review.candidates.find((c) => c.candidate === chosen && c.verdict === "approve");
-  if (chosen != null && chosenReview && candidates[chosen - 1]) {
+  if (runnerUp) {
     return {
-      letters: candidates[chosen - 1],
-      status: "approved",
+      letters: runnerUp.letters,
+      status: unreviewed.status,
       ai_review: {
-        verdict: "approve",
-        opening_hand_score: chosenReview.opening_hand_score,
-        issues: chosenReview.issues,
-        summary: review.summary,
-        candidates_reviewed: candidates.length,
-        model: result.model,
+        verdict: runnerUp.entry.verdict,
+        opening_hand_score: runnerUp.entry.opening_hand_score,
+        issues: runnerUp.entry.issues,
+        summary: runnerUp.summary,
+        candidates_reviewed: reviewed,
+        rounds: calls,
+        model: runnerUp.model,
+        fallback: "best-available",
       },
       reviewed_by: "ai",
     };
   }
-
-  // Claude approved none of them: hold for a human.
+  if (!lastReview) {
+    // Keep the game running: publish on the dictionary checks and surface the error.
+    return { ...unreviewed, ai_review: { error: lastError, fallback: "basic-checks" } };
+  }
+  // Everything the AI saw was offensive: hold for a human.
   return {
-    letters: candidates[0],
+    letters: first[0],
     status: "needs_attention",
     ai_review: {
       verdict: "reject",
-      issues: review.candidates.flatMap((c) => c.issues.map((i) => ({ ...i, detail: `#${c.candidate}: ${i.detail}` }))),
-      summary: review.summary,
-      candidates_reviewed: candidates.length,
-      model: result.model,
+      issues: lastReview.review.candidates.flatMap((c) => c.issues.map((i) => ({ ...i, detail: `#${c.candidate}: ${i.detail}` }))),
+      summary: lastReview.review.summary,
+      candidates_reviewed: reviewed,
+      rounds: calls,
+      model: lastReview.model,
     },
     reviewed_by: "ai",
   };
 }
 
 // ---------------------------------------------------------------- handler
-async function save(admin: SupabaseClient, date: string, row: Awaited<ReturnType<typeof decide>>) {
+async function save(admin: SupabaseClient, date: string, row: Decision) {
   const { data, error } = await admin
     .from("daily_challenges")
     .upsert({ challenge_date: date, ...row })
@@ -421,8 +448,6 @@ async function save(admin: SupabaseClient, date: string, row: Awaited<ReturnType
   return json({ challenge: data });
 }
 
-const drawCandidates = () => Array.from({ length: CANDIDATES }, generateLetters);
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -431,7 +456,7 @@ Deno.serve(async (req) => {
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const body = await req.json().catch(() => ({}));
 
-  // ---- 4am drop, called by pg_cron with the shared secret.
+  // ---- Hourly drop, called by pg_cron with the shared secret.
   const cronSecret = Deno.env.get("CRON_SECRET");
   const sentSecret = req.headers.get("x-cron-secret");
   if (sentSecret) {
@@ -474,7 +499,7 @@ Deno.serve(async (req) => {
 
   if (action === "generate") {
     if (live) return json({ error: "That challenge is live; it can't be regenerated." }, 409);
-    // Manual generations wait for your approval unless Claude approves them.
+    // Manual generations wait for your approval unless the AI approves them.
     return save(admin, date, await decide(admin, drawCandidates(), user.id, false));
   }
   if (action === "review") {

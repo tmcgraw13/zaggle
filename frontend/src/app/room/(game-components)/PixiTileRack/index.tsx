@@ -7,6 +7,7 @@
  * - Word slots at TOP
  * - Letter tiles at BOTTOM
  * - Flick up to place, tap to return
+ * - On a computer: type, Enter to play, Backspace / Esc to undo
  */
 
 import React, {
@@ -21,10 +22,12 @@ import * as PIXI from "pixi.js";
 import { SlotManager } from "./SlotManager";
 import { TileManager } from "./TileManager";
 import { calculatePoints } from "@/utils/scoring";
+import { resolveWord } from "@/lib/gameRules";
 
 export interface PixiTileRackProps {
   hand: string[];
-  dictionary: Set<string>;
+  /** Null if the word list couldn't load: any 3+ letters can be sent for the server to check. */
+  dictionary: Set<string> | null;
   onWordSubmit: (word: string) => void;
   onWordChange?: (word: string, isValid: boolean, points: number) => void;
   disabled?: boolean;
@@ -32,58 +35,10 @@ export interface PixiTileRackProps {
 
 export interface PixiTileRackRef {
   clearWord: () => void;
+  /** Call right before giving the rack the hand that follows a played word. */
+  spendWord: () => void;
   shakeInvalidWord: () => void;
   getWord: () => string;
-}
-
-// Alphabet for wildcard substitution
-const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-
-/**
- * Check if a word with wildcards (_) matches any word in the dictionary.
- * Tries all possible letter combinations for wildcards.
- */
-function checkWildcardWord(
-  word: string,
-  dictionary: Set<string>,
-  onMatch?: (matched: string) => void
-): boolean {
-  const wildcardIndices: number[] = [];
-  for (let i = 0; i < word.length; i++) {
-    if (word[i] === "_") {
-      wildcardIndices.push(i);
-    }
-  }
-
-  if (wildcardIndices.length === 0) {
-    return dictionary.has(word);
-  }
-
-  // Generate all possible combinations
-  const chars = word.split("");
-
-  function tryAllCombinations(index: number): boolean {
-    if (index >= wildcardIndices.length) {
-      const candidate = chars.join("");
-      if (dictionary.has(candidate)) {
-        onMatch?.(candidate);
-        return true;
-      }
-      return false;
-    }
-
-    const wildcardPos = wildcardIndices[index];
-    for (const letter of ALPHABET) {
-      chars[wildcardPos] = letter;
-      if (tryAllCombinations(index + 1)) {
-        return true;
-      }
-    }
-    chars[wildcardPos] = "_"; // Reset
-    return false;
-  }
-
-  return tryAllCombinations(0);
 }
 
 // Get responsive tile size
@@ -97,6 +52,13 @@ function getTileSize(): number {
   return 60;
 }
 
+/** A mouse or trackpad means there's almost certainly a keyboard too. */
+function useHasKeyboard(): boolean {
+  const [has, setHas] = useState(false);
+  useEffect(() => setHas(window.matchMedia("(hover: hover) and (pointer: fine)").matches), []);
+  return has;
+}
+
 const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
   ({ hand, dictionary, onWordSubmit, onWordChange, disabled = false }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -106,6 +68,11 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
     const [currentWord, setCurrentWord] = useState("");
     const [isValidWord, setIsValidWord] = useState(false);
     const [points, setPoints] = useState(0);
+    // The word as shown under the tiles: which letters are wildcards, and what they stand for.
+    const [preview, setPreview] = useState<{ letter: string; wild: boolean }[]>([]);
+    const hasKeyboard = useHasKeyboard();
+    const handRef = useRef(hand);
+    handRef.current = hand;
 
     // Expose methods to parent via ref
     useImperativeHandle(ref, () => ({
@@ -116,6 +83,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         setIsValidWord(false);
         setPoints(0);
       },
+      spendWord: () => tileManagerRef.current?.spendWord(),
       shakeInvalidWord: () => {
         tileManagerRef.current?.shakeTilesInSlots();
         slotManagerRef.current?.setValidationState("invalid");
@@ -132,6 +100,17 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
     const handleWordChange = useCallback(
       (word: string) => {
         setCurrentWord(word);
+        const tiles = slotManagerRef.current?.getTileLetters() ?? "";
+        const showPreview = (spelled: string | null) => {
+          tileManagerRef.current?.showWildcards(spelled);
+          setPreview(
+            tiles.split("").map((t, i) => {
+              const letter = spelled?.[i] ?? word[i];
+              return { letter: letter === "_" ? "\u2605" : letter, wild: t === "_" };
+            })
+          );
+        };
+        showPreview(null);
 
         if (word.length === 0) {
           setIsValidWord(false);
@@ -149,23 +128,11 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
           return;
         }
 
-        // Check if word contains wildcards
-        const upperWord = word.toUpperCase();
-        const hasWildcard = upperWord.includes("_");
-
-        let valid = false;
-        let matchedWord = upperWord;
-
-        if (hasWildcard) {
-          // Try all possible letter combinations for wildcards
-          valid = checkWildcardWord(upperWord, dictionary, (matched) => {
-            matchedWord = matched;
-          });
-        } else {
-          valid = dictionary.has(upperWord);
-        }
-
-        const wordPoints = valid ? calculatePoints(matchedWord) : 0;
+        const spelled = dictionary && resolveWord(dictionary, word.toUpperCase());
+        const valid = !dictionary || spelled !== null;
+        // Wildcards score 0, so count the tiles, not the letters they stand for.
+        const wordPoints = valid ? calculatePoints(tiles) : 0;
+        showPreview(spelled);
 
         setIsValidWord(valid);
         setPoints(wordPoints);
@@ -257,10 +224,11 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         tileManagerRef.current = tileManager;
 
         // Create tiles for initial hand
-        if (hand.length > 0) {
-          const rackPositions = slotManager.getRackPositions(hand.length);
-          tileManager.createTiles(hand, rackPositions);
+        const dealt = handRef.current;
+        if (dealt.length > 0) {
+          tileManager.createTiles(dealt, slotManager.getRackPositions(dealt.length));
         }
+        handleResize(); // in case the space changed while Pixi was starting
       };
 
       initApp();
@@ -273,6 +241,8 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         const SLOT_GAP = Math.round(SLOT_SIZE * 0.15);
         const width = containerRef.current.clientWidth;
         const height = containerRef.current.clientHeight || 300;
+        // Same size: don't disturb a word that's being spelled.
+        if (width === appRef.current.screen.width && height === appRef.current.screen.height) return;
 
         appRef.current.renderer.resize(width, height);
 
@@ -286,25 +256,20 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
 
         if (tileManagerRef.current && slotManagerRef.current) {
           tileManagerRef.current.updateDimensions(SLOT_SIZE);
-          const rackPositions = slotManagerRef.current.getRackPositions(hand.length);
-          tileManagerRef.current.createTiles(hand, rackPositions);
+          const letters = tileManagerRef.current.lettersInOrder();
+          tileManagerRef.current.createTiles(letters, slotManagerRef.current.getRackPositions(letters.length));
+          handleWordChange("");
         }
       };
 
-      window.addEventListener("resize", handleResize);
-
-      // Also listen to visualViewport for Safari's dynamic bars
-      const visualViewport = window.visualViewport;
-      if (visualViewport) {
-        visualViewport.addEventListener("resize", handleResize);
-      }
+      // Covers window resizes, Safari's moving toolbars, and content above the
+      // rack (the practice coach) growing or shrinking.
+      const observer = new ResizeObserver(handleResize);
+      observer.observe(container);
 
       return () => {
         mounted = false;
-        window.removeEventListener("resize", handleResize);
-        if (visualViewport) {
-          visualViewport.removeEventListener("resize", handleResize);
-        }
+        observer.disconnect();
         if (appRef.current) {
           appRef.current.destroy(true, { children: true });
           appRef.current = null;
@@ -318,15 +283,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
     useEffect(() => {
       if (!tileManagerRef.current || !slotManagerRef.current) return;
 
-      console.log("Hand updated:", hand);
-      const rackPositions = slotManagerRef.current.getRackPositions(hand.length);
-      tileManagerRef.current.createTiles(hand, rackPositions);
-
-      // Reset state
-      setCurrentWord("");
-      setIsValidWord(false);
-      setPoints(0);
-      slotManagerRef.current.setValidationState("neutral");
+      tileManagerRef.current.updateHand(hand, slotManagerRef.current.getRackPositions(hand.length));
     }, [hand]);
 
     // Handle submit button click
@@ -344,6 +301,38 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
       setPoints(0);
       slotManagerRef.current?.setValidationState("neutral");
     }, []);
+
+    // Typing, for players on a computer.
+    useEffect(() => {
+      const onKey = (e: KeyboardEvent) => {
+        if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+        const target = e.target as HTMLElement | null;
+        if (target?.closest?.("input, textarea, select, [contenteditable]")) return;
+        if (document.querySelector('[role="dialog"]')) return; // a sheet is open on top
+        const tiles = tileManagerRef.current;
+        if (!tiles) return;
+
+        if (e.key === "Enter") {
+          // Also stops Enter from pressing whichever button was clicked last.
+          e.preventDefault();
+          if (e.repeat || disabled || currentWord.length === 0) return;
+          if (isValidWord) handleSubmit();
+          else tiles.shakeTilesInSlots();
+        } else if (e.key === "Backspace") {
+          e.preventDefault();
+          tiles.backspace();
+        } else if (e.key === "Escape") {
+          handleClear();
+        } else if (!e.repeat && !disabled && /^[a-z]$/i.test(e.key)) {
+          tiles.typeLetter(e.key.toUpperCase());
+        } else if (!e.repeat && !disabled && ["*", "?", "_"].includes(e.key)) {
+          e.preventDefault();
+          tiles.typeLetter("_");
+        }
+      };
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    }, [currentWord, isValidWord, disabled, handleSubmit, handleClear]);
 
     return (
       <>
@@ -368,14 +357,20 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
                     isValidWord ? "text-zap" : currentWord.length >= 3 ? "text-rose-400" : "text-white/50"
                   }`}
                 >
-                  {currentWord}
+                  {preview.map((p, i) => (
+                    <span key={i} className={p.wild ? "text-grape-400 underline decoration-2 underline-offset-4" : undefined}>
+                      {p.letter}
+                    </span>
+                  ))}
                 </span>
                 {isValidWord && (
                   <span className="chip bg-zap text-ink text-xs animate-pop-in">+{points}</span>
                 )}
               </>
             ) : (
-              <span className="text-white/30 text-sm font-semibold">Tap or flick tiles up to spell</span>
+              <span className="text-white/40 text-sm font-semibold">
+                {hasKeyboard ? "Type a word, then press Enter" : "Tap or flick tiles up to spell"}
+              </span>
             )}
           </div>
 

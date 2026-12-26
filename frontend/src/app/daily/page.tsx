@@ -24,6 +24,7 @@ import { useFlags } from "@/lib/flags";
 import { isAtRisk, nextTier, streakTier, URGENT_MS } from "@/lib/streaks";
 import StreakFlame from "@/components/social/StreakFlame";
 import NudgeButton from "@/components/social/NudgeButton";
+import { hasPracticed, markPracticed } from "@/lib/practice";
 import { enablePush, pushState, type PushState } from "@/lib/push";
 
 type Phase = "loading" | "intro" | "playing" | "done";
@@ -156,7 +157,7 @@ function DailyRound({
 
   // One engine per run; it reports every server update back here.
   const engine = useMemo(
-    () => dailyEngine(run.run_id, run, () => {}, () => onDoneRef.current()),
+    () => dailyEngine(run.run_id, () => onDoneRef.current()),
     [run]
   );
 
@@ -165,6 +166,8 @@ function DailyRound({
       username: name,
       score: run.score,
       hand: run.hand,
+      next: run.next,
+      words: run.words,
       word_history: run.words.map((w) => w.word),
       isLeader: false,
       icon,
@@ -271,6 +274,10 @@ function Intro({
   const played = friends.filter((f) => f.played_today && !f.is_me);
   const nudge = useNudge();
   const flags = useFlags();
+  // Someone who has never played a daily, on a device that hasn't practiced.
+  const [practiced, setPracticed] = useState(true);
+  useEffect(() => setPracticed(hasPracticed()), []);
+  const suggestPractice = flags.practice_round && !practiced && daily.best_streak === 0 && !daily.in_progress;
   return (
     <>
       <Header
@@ -283,8 +290,9 @@ function Intro({
       />
 
       <div className="glass !rounded-3xl p-5 space-y-3">
-        <Rule n="1" text="Same letters for everyone today." />
-        <Rule n="2" text="One 60-second run. Make it count." />
+        <Rule n="1" text="One 60-second run. Same letters for everyone." />
+        <Rule n="2" text="Letters you use are replaced by the next ones in line." />
+        <Rule n="★" wild text="The star tile is a wildcard: any letter you need." />
         <Rule n="3" text="Chain words within 8 seconds for up to 3x." />
         {daily.streak > 0 &&
           (flags.wins_and_streaks ? (
@@ -294,9 +302,26 @@ function Intro({
           ))}
       </div>
 
-      <button onClick={onStart} disabled={starting} className="btn-zap w-full text-xl py-5">
-        {starting ? "Dealing…" : daily.in_progress ? "Back to my run" : "Start my run"}
-      </button>
+      {suggestPractice ? (
+        <div className="space-y-3">
+          <p className="text-center text-sm font-semibold text-white/70">First time? You only get one run a day, so warm up first.</p>
+          <Link href="/practice" className="btn-zap w-full text-xl py-5">Try a practice round</Link>
+          <button
+            onClick={() => {
+              markPracticed();
+              onStart();
+            }}
+            disabled={starting}
+            className="btn-ghost w-full"
+          >
+            {starting ? "Dealing…" : "Skip, start my run"}
+          </button>
+        </div>
+      ) : (
+        <button onClick={onStart} disabled={starting} className="btn-zap w-full text-xl py-5">
+          {starting ? "Dealing…" : daily.in_progress ? "Back to my run" : "Start my run"}
+        </button>
+      )}
 
       {friends.length > 1 ? (
         <section className="space-y-2">
@@ -314,10 +339,12 @@ function Intro({
   );
 }
 
-function Rule({ n, text }: { n: string; text: string }) {
+function Rule({ n, text, wild }: { n: string; text: string; wild?: boolean }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-sm font-black">{n}</span>
+      <span
+        className={`w-7 h-7 flex-shrink-0 flex items-center justify-center text-sm font-black ${wild ? "rounded-lg bg-grape" : "rounded-full bg-white/10"}`}
+      >{n}</span>
       <span className="text-white/80 font-semibold">{text}</span>
     </div>
   );
@@ -376,7 +403,7 @@ function Results({ daily, friends }: { daily: DailyStatus; friends: LeaderRow[] 
         )}
         {daily.best_word && (
           <p className="text-sm text-white/50 mt-4">
-            Best word <span className="font-black text-white tracking-wider">{daily.best_word}</span>
+            Best word <span className="font-black text-white tracking-wider">{daily.best_word.toUpperCase()}</span>
           </p>
         )}
       </div>
@@ -420,7 +447,7 @@ function Results({ daily, friends }: { daily: DailyStatus; friends: LeaderRow[] 
           <div className="mt-2 flex flex-wrap gap-1.5">
             {daily.words.map((w, i) => (
               <span key={i} className="chip bg-white/[0.06] text-white/80">
-                {w.word} <span className="text-zap">{w.points}</span>
+                {w.word.toUpperCase()} <span className="text-zap">{w.points}</span>
               </span>
             ))}
           </div>

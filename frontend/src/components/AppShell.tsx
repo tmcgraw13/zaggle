@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import Navbar from "./Navbar";
 import { AuthProvider } from "./auth/AuthProvider";
 import { OnlineProvider } from "./social/OnlineProvider";
+import NewYearTheme from "./NewYearTheme";
 import { usePurchaseRecovery } from "@/lib/store";
 
 function PurchaseRecovery() {
@@ -18,6 +19,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
       <PurchaseRecovery />
+      <NewYearTheme />
       {showNavbar && (
         <div className="fixed inset-x-0 top-0 z-50" style={{ paddingTop: "env(safe-area-inset-top)" }}>
           <Navbar />

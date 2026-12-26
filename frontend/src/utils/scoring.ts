@@ -62,7 +62,8 @@ export function getLengthBonus(wordLength: number): number {
 /**
  * Calculate total points for a word.
  *
- * Points = sum of letter values + length bonus
+ * Points = sum of letter values + length bonus. Wildcards score 0: "_", or a
+ * lowercase letter in a word that was already played ("CaT").
  *
  * @example
  * calculatePoints("CAT") // 5 (C:3 + A:1 + T:1 + bonus:0)
@@ -72,16 +73,14 @@ export function getLengthBonus(wordLength: number): number {
 export function calculatePoints(word: string): number {
   if (!word) return 0;
 
-  const upperWord = word.toUpperCase();
-
   // Calculate base score from letter values
-  const baseScore = upperWord.split('').reduce(
-    (sum, char) => sum + getLetterValue(char),
+  const baseScore = word.split('').reduce(
+    (sum, char) => sum + (LETTER_VALUES[char] ?? 0),
     0
   );
 
   // Add length bonus
-  const lengthBonus = getLengthBonus(upperWord.length);
+  const lengthBonus = getLengthBonus(word.length);
 
   return baseScore + lengthBonus;
 }

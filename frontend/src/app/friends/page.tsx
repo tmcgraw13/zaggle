@@ -24,6 +24,7 @@ import { formatAsTyped } from "@/lib/phone";
 import { buzz } from "@/lib/haptics";
 import { useFlags } from "@/lib/flags";
 import { useOnlineCount } from "@/components/social/OnlineProvider";
+import Badges from "@/components/social/Badges";
 import WinTally from "@/components/social/WinTally";
 import NudgeButton from "@/components/social/NudgeButton";
 import PlayerSearch from "@/components/social/PlayerSearch";
@@ -271,6 +272,7 @@ export default function FriendsPage() {
                 <span className="flex-1 min-w-0">
                   <span className="block font-bold truncate">
                     {f.display_name}
+                    {flags.badges && <Badges badges={f.badges} />}
                     {!flags.wins_and_streaks && f.streak > 1 && (
                       <span className="ml-1.5 text-xs text-orange-300">🔥{f.streak}</span>
                     )}

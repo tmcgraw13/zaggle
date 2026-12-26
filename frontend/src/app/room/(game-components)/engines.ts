@@ -1,129 +1,175 @@
-// What PlayerActionPanel talks to while a round is running. Both modes are
-// server-authoritative Edge Functions that own hands, scores and the clock:
-// live rooms use room-play, the daily challenge uses daily-play.
+// What PlayerActionPanel talks to while a round is running. Live rooms
+// (room-play) and the daily challenge (daily-play) are Edge Functions that own
+// hands, scores and the clock; the practice round runs on the device.
 import { dailyPlay, type DailyRun } from "@/lib/social";
-import { finishRoom, roomPlay, type SeatResult } from "@/lib/rooms";
+import { finishRoom, roomPlay, roomState, type SeatResult } from "@/lib/rooms";
+import { COMBO_WINDOW_MS, predictPlay, type Dictionary } from "@/lib/gameRules";
 import type { Player } from "@/models/player";
 
 export interface PlayResult {
+  valid: boolean;
   message: string;
   player: Player;
-  combo?: number;
+  swapped?: boolean;
+  combo: number;
   combo_window?: number;
-  base_points?: number;
   points?: number;
   multiplier?: number;
   difficulty_bonus?: number;
 }
 
 export interface ShuffleResult {
-  player?: Player;
+  player: Player;
   penalty_applied?: boolean;
   penalty_amount?: number;
 }
 
 export interface GameEngine {
-  play(word: string, player: Player, difficultyBonus: number): Promise<PlayResult>;
-  shuffle(player: Player, withPenalty: boolean): Promise<ShuffleResult>;
-  wordCount(hand: string[]): Promise<{ count: number }>;
+  play(word: string, player: Player): Promise<PlayResult>;
+  shuffle(player: Player): Promise<ShuffleResult>;
+  /** The server's current state, after a request that may or may not have arrived. */
+  sync(player: Player): Promise<Player>;
   timeUp(): void;
 }
 
-/**
- * Live room. Like the daily challenge, every response carries the new hand and
- * how many words it allows. Other players' scores arrive through the room's
- * Realtime channel, so nothing needs announcing here.
- */
-export function roomEngine(code: string): GameEngine {
-  const counts = new Map<string, number>();
+const TIMEOUT_MS = 8000;
 
-  const toPlayer = (player: Player, seat: SeatResult): Player => ({
-    ...player,
-    hand: seat.hand,
-    score: seat.score,
-    word_history: seat.words.map((w) => w.word),
-    combo: seat.combo,
-    max_combo: seat.max_combo,
+/** A stuck request shouldn't freeze a 60-second round; the caller re-syncs. */
+function withTimeout<T>(request: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Connection is slow")), TIMEOUT_MS);
   });
+  return Promise.race([request, timeout]).finally(() => clearTimeout(timer));
+}
 
-  const remember = (seat: SeatResult) => {
-    if (seat.hand) counts.set(seat.hand.join(""), seat.word_count);
-  };
+type ServerState = Pick<
+  SeatResult,
+  "hand" | "next" | "score" | "words" | "combo" | "max_combo" | "message" | "valid" | "swapped" | "combo_window" | "points" | "multiplier" | "difficulty_bonus"
+>;
 
+const toPlayer = (player: Player, s: ServerState): Player => ({
+  ...player,
+  hand: s.hand,
+  next: s.next,
+  score: s.score,
+  word_history: s.words.map((w) => w.word),
+  words: s.words,
+  combo: s.combo,
+  max_combo: s.max_combo,
+});
+
+const toResult = (player: Player, s: ServerState): PlayResult => ({
+  valid: !!s.valid,
+  message: s.message ?? (s.valid ? "Valid word" : "Invalid word"),
+  player: toPlayer(player, s),
+  swapped: s.swapped,
+  combo: s.combo,
+  combo_window: s.combo_window,
+  points: s.points,
+  multiplier: s.multiplier,
+  difficulty_bonus: s.difficulty_bonus,
+});
+
+/** Live room. Other players' scores arrive through the room's Realtime channel. */
+export function roomEngine(code: string): GameEngine {
   return {
     async play(word, player) {
-      const seat = await roomPlay({ action: "play", code, word });
-      if (!seat.hand) throw new Error(seat.error ?? seat.message ?? "Couldn't play that");
-      remember(seat);
-      return {
-        message: seat.message ?? (seat.valid ? "Valid word" : "Invalid word"),
-        player: toPlayer(player, seat),
-        combo: seat.combo,
-        combo_window: seat.combo_window,
-        base_points: seat.base_points,
-        points: seat.points,
-        multiplier: seat.multiplier,
-        difficulty_bonus: seat.difficulty_bonus,
-      };
+      const seat = await withTimeout(roomPlay({ action: "play", code, word }));
+      if (!seat.hand) throw new Error(seat.error ?? "Couldn't play that");
+      return toResult(player, seat);
     },
     async shuffle(player) {
-      const seat = await roomPlay({ action: "shuffle", code });
+      const seat = await withTimeout(roomPlay({ action: "shuffle", code }));
       if (!seat.hand) throw new Error(seat.error ?? "Couldn't shuffle");
-      remember(seat);
       return { player: toPlayer(player, seat), penalty_applied: seat.penalty_applied, penalty_amount: seat.penalty_amount };
     },
-    wordCount: async (hand) => ({ count: counts.get(hand.join("")) ?? 16 }),
+    async sync(player) {
+      const room = await withTimeout(roomState(code));
+      const me = room?.players.find((p) => p.is_me);
+      if (!room || !me) throw new Error("Room not found");
+      return {
+        ...player,
+        hand: room.me.hand,
+        next: room.me.next,
+        score: me.score,
+        word_history: me.words,
+        // room_state has no points per word; keep the ones we know.
+        words: me.words.map((word, i) => ({ word, points: player.words?.[i]?.points ?? 0 })),
+        combo: room.me.combo,
+        max_combo: me.max_combo,
+      };
+    },
     timeUp: () => {
       finishRoom(code).catch(() => {});
     },
   };
 }
 
-/**
- * Daily challenge. Every response carries the run's new hand and the number
- * of words it allows, so the app never has to count them itself.
- */
-export function dailyEngine(runId: string, first: DailyRun, onUpdate: (run: DailyRun) => void, onTimeUp: () => void): GameEngine {
-  const counts = new Map<string, number>([[first.hand.join(""), first.word_count]]);
-
-  const toPlayer = (player: Player, run: DailyRun): Player => ({
-    ...player,
-    hand: run.hand,
-    score: run.score,
-    word_history: run.words.map((w) => w.word),
-    combo: run.combo,
-    max_combo: run.max_combo,
-  });
-
-  const remember = (run: DailyRun) => {
-    if (run.hand) counts.set(run.hand.join(""), run.word_count);
-    onUpdate(run);
+/** Daily challenge. Every response carries the whole run. */
+export function dailyEngine(runId: string, onTimeUp: () => void): GameEngine {
+  const checked = (run: DailyRun, problem: string) => {
+    if (!run.run_id) throw new Error(run.error ?? problem);
+    return run;
   };
-
   return {
-    async play(word, player) {
-      const run = await dailyPlay({ action: "play", run_id: runId, word });
-      if (!run.run_id) throw new Error(run.error ?? "Couldn't play that");
-      remember(run);
-      return {
-        message: run.message ?? (run.valid ? "Valid word" : "Invalid word"),
-        player: toPlayer(player, run),
-        combo: run.combo,
-        combo_window: run.combo_window,
-        base_points: run.base_points,
-        points: run.points,
-        multiplier: run.multiplier,
-        difficulty_bonus: run.difficulty_bonus,
-      };
-    },
+    play: async (word, player) =>
+      toResult(player, checked(await withTimeout(dailyPlay({ action: "play", run_id: runId, word })), "Couldn't play that")),
     async shuffle(player) {
-      const run = await dailyPlay({ action: "shuffle", run_id: runId });
-      if (!run.run_id) throw new Error(run.error ?? "Couldn't shuffle");
-      remember(run);
+      const run = checked(await withTimeout(dailyPlay({ action: "shuffle", run_id: runId })), "Couldn't shuffle");
       return { player: toPlayer(player, run), penalty_applied: run.penalty_applied, penalty_amount: run.penalty_amount };
     },
-    // 16 = "plenty": no tough-hand bonus shown until the server says otherwise.
-    wordCount: async (hand) => ({ count: counts.get(hand.join("")) ?? 16 }),
+    // "start" returns today's run if there already is one.
+    sync: async (player) => toPlayer(player, checked(await withTimeout(dailyPlay({ action: "start" })), "Couldn't reload")),
     timeUp: onTimeUp,
+  };
+}
+
+/**
+ * Practice round: no server, no clock, nothing saved. Like the server, it keeps
+ * its own copy of the game: the player passed to play() has already moved on.
+ */
+export function practiceEngine(dict: Dictionary, first: Player, letters: string[]): GameEngine {
+  let state = first;
+  let lastPlay = 0;
+  const topUp = (next: string[]) => (next.length < 14 ? [...next, ...letters] : next);
+  return {
+    async play(word) {
+      const now = Date.now();
+      const before = now - lastPlay <= COMBO_WINDOW_MS ? state.combo ?? 0 : 0;
+      const p = predictPlay(dict, state.hand, state.next ?? letters, word, before);
+      if (!p) {
+        state = { ...state, combo: 0 };
+        return { valid: false, message: "Invalid word", player: state, combo: 0 };
+      }
+      lastPlay = now;
+      const words = [...(state.words ?? []), p.word];
+      state = {
+        ...state,
+        hand: p.hand,
+        next: topUp(p.next),
+        score: state.score + p.word.points,
+        words,
+        word_history: words.map((w) => w.word),
+        combo: p.combo,
+      };
+      return {
+        valid: true,
+        message: "Valid word",
+        swapped: p.swapped,
+        combo: p.combo,
+        points: p.word.points,
+        multiplier: p.multiplier,
+        difficulty_bonus: p.bonus,
+        player: state,
+      };
+    },
+    async shuffle() {
+      const next = topUp(state.next ?? []);
+      state = { ...state, hand: [...state.hand.slice(3), ...next.slice(0, 3)], next: topUp(next.slice(3)) };
+      return { player: state };
+    },
+    sync: async () => state,
+    timeUp: () => {},
   };
 }

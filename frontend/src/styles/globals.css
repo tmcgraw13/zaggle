@@ -84,6 +84,7 @@ body {
     @apply relative inline-flex items-center justify-center bg-white text-ink font-display font-black rounded-xl;
     box-shadow: 0 5px 0 0 #C9C9DA, 0 12px 24px -8px rgba(0, 0, 0, 0.6);
   }
+  .ztile-wild { @apply bg-grape text-white; box-shadow: 0 3px 0 0 #5B33C4; }
   .ztile-points {
     @apply absolute bottom-0.5 right-1 text-[0.32em] font-bold text-ink/40 leading-none;
   }
@@ -150,6 +151,98 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .animate-flicker, .animate-urgent { animation: none; }
+}
+
+/* New Year's Eve (new_years_theme flag, set by NewYearTheme) */
+[data-theme="new-year"] body {
+  background-color: #080a1f;
+  background-image:
+    radial-gradient(60rem 40rem at 50% -15%, rgba(255, 200, 80, 0.2), transparent 60%),
+    radial-gradient(50rem 35rem at 110% 30%, rgba(80, 100, 255, 0.2), transparent 60%),
+    radial-gradient(50rem 40rem at 0% 110%, rgba(255, 122, 184, 0.14), transparent 60%);
+}
+[data-theme="new-year"] .btn-zap {
+  background: linear-gradient(180deg, #ffe9a8, #ffc93c);
+  box-shadow: 0 4px 0 0 #a87708, 0 10px 30px -10px rgba(255, 201, 60, 0.6);
+}
+[data-theme="new-year"] .btn-zap:active { box-shadow: 0 1px 0 0 #a87708; }
+[data-theme="new-year"] .ztile-retro {
+  background: linear-gradient(180deg, #fff3c4 0%, #ffd34d 40%, #e09a12 75%, #8a5a00 100%);
+}
+/* Keeps text readable where the skyline's windows would show through */
+[data-theme="new-year"] .ny-solid, [data-theme="new-year"] .glass { background-color: rgba(15, 17, 44, 0.92); }
+.ny-stars {
+  background-image:
+    radial-gradient(1.5px 1.5px at 20px 30px, #fff, transparent),
+    radial-gradient(1px 1px at 90px 80px, #ffe9a8, transparent),
+    radial-gradient(1px 1px at 150px 20px, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 200px 130px, #cfe3ff, transparent),
+    radial-gradient(1px 1px at 60px 170px, #fff, transparent);
+  background-size: 240px 200px;
+  opacity: 0.45;
+  -webkit-mask: linear-gradient(#000, transparent 75%);
+  mask: linear-gradient(#000, transparent 75%);
+}
+/* The ball drop. --drop runs from 0 (top of the pole) to 1 (landed). */
+.ny-pole {
+  position: absolute; left: 50%; top: 0; width: 4px; height: 104px; margin-left: -2px; border-radius: 2px;
+  background: linear-gradient(90deg, #6b7090, #e4e7f5, #6b7090);
+}
+.ny-ball {
+  position: absolute; left: 50%; top: 0; width: 48px; height: 48px; margin-left: -24px; border-radius: 50%;
+  transform: translateY(calc(var(--drop) * 58px));
+  transition: transform var(--move), box-shadow 0.4s;
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.95), transparent 32%),
+    repeating-linear-gradient(60deg, rgba(255, 255, 255, 0.4) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(-60deg, rgba(255, 255, 255, 0.4) 0 1px, transparent 1px 8px),
+    conic-gradient(from 20deg, #ffd34d, #ff7ab8, #8b5cf6, #7de3ff, #fff3c4, #ffd34d);
+  box-shadow: 0 0 18px rgba(255, 215, 106, 0.6), inset -6px -8px 14px rgba(20, 10, 60, 0.45);
+}
+.ny-ball::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(transparent, rgba(255, 255, 255, 0.55), transparent 25%, transparent 50%, rgba(255, 255, 255, 0.45), transparent 75%);
+  animation: ny-glitter 3s linear infinite;
+}
+@keyframes ny-glitter { to { transform: rotate(360deg); } }
+.ny-ball-lit { box-shadow: 0 0 44px 12px rgba(255, 215, 106, 0.85), inset -6px -8px 14px rgba(20, 10, 60, 0.2); }
+.ny-year {
+  position: absolute; inset-inline: 0; bottom: 0; text-align: center;
+  font-size: 2.1rem; line-height: 1; font-weight: 900; letter-spacing: 0.12em; text-indent: 0.12em;
+  color: rgba(255, 233, 168, 0.4); transition: color 0.3s, text-shadow 0.3s;
+}
+.ny-year-lit { color: #fff3c4; text-shadow: 0 0 10px #ffc93c, 0 0 28px #ff9f1c; }
+.ny-confetti {
+  position: absolute; left: 50%; top: 80px; width: 6px; height: 9px; border-radius: 1px; opacity: 0;
+  animation: ny-confetti 1.8s ease-out both;
+}
+@keyframes ny-confetti {
+  0% { transform: translate(0, 0); opacity: 1; }
+  60% { opacity: 1; }
+  100% { transform: translate(var(--x), calc(var(--y) + 50px)) rotate(540deg); opacity: 0; }
+}
+.firework {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  border-radius: 50%;
+  opacity: 0;
+  /* Rays: thin colored wedges, masked to a ring of sparks */
+  background: repeating-conic-gradient(var(--spark) 0deg 3deg, transparent 3deg 22.5deg);
+  -webkit-mask: radial-gradient(circle, transparent 25%, #000 45%, #000 62%, transparent 70%);
+  mask: radial-gradient(circle, transparent 25%, #000 45%, #000 62%, transparent 70%);
+  animation: firework 5s ease-out infinite;
+}
+@keyframes firework {
+  0% { transform: scale(0.05); opacity: 0; }
+  4% { opacity: 0.9; }
+  22% { transform: scale(1); opacity: 0.55; }
+  32%, 100% { transform: scale(1.1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .firework { animation: none; opacity: 0.25; }
+  .ny-ball::after, .ny-confetti { animation: none; }
 }
 
 /* Small utility additions */
