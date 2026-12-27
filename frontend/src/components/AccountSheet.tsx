@@ -18,14 +18,23 @@ import { useAuth } from "./auth/AuthProvider";
 import { IconType } from "@/utils/randomIcon";
 import { prettyPhone } from "@/lib/phone";
 import { useFlags } from "@/lib/flags";
-import { useAvatarRequests } from "@/lib/avatars";
+import type { AvatarRequest } from "@/lib/avatars";
 import { useOwnedCharacters } from "@/lib/store";
 
 type SectionId = "name" | "character" | "custom" | "settings";
 
 const REQUEST_HINT = { open: "In progress", ready: "Ready", declined: "Try again" };
 
-export default function AccountSheet({ onClose }: { onClose: () => void }) {
+interface Props {
+  /** The newest custom avatar request, if there is one. */
+  request?: AvatarRequest;
+  /** Highlight the custom avatar row until it's opened. */
+  avatarNews: boolean;
+  onAvatarSeen: () => void;
+  onClose: () => void;
+}
+
+export default function AccountSheet({ request, avatarNews, onAvatarSeen, onClose }: Props) {
   const { profile, session, isAdmin, saveProfile, signOut, deleteAccount } = useAuth();
   const [name, setName] = useState(profile?.display_name ?? "");
   const [icon, setIcon] = useState<IconType>(profile?.icon ?? "dog");
@@ -36,7 +45,6 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
   const flags = useFlags();
   const badges = useMyBadges();
   const ownsLimited = useOwnedCharacters().length > 0;
-  const request = useAvatarRequests()[0];
 
   if (!profile) return null;
   const changed = name.trim() !== profile.display_name || icon !== profile.icon;
@@ -95,6 +103,11 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
           {showCustom && (
             <Fold
               {...fold("custom")}
+              onToggle={() => {
+                onAvatarSeen();
+                fold("custom").onToggle();
+              }}
+              isNew={avatarNews}
               icon={FiGift}
               title="Custom avatar"
               hint={request && (request.status !== "declined" || flags.avatar_requests)
@@ -174,11 +187,12 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
 
 const ROW = "w-full flex items-center gap-3 px-4 py-3.5 text-left font-bold";
 
-function Fold({ id, icon: Icon, title, hint, open, onToggle, children }: {
+function Fold({ id, icon: Icon, title, hint, isNew, open, onToggle, children }: {
   id: string;
   icon: FeatherIcon;
   title: string;
   hint?: string;
+  isNew?: boolean;
   open: boolean;
   onToggle: () => void;
   children: React.ReactNode;
@@ -188,7 +202,9 @@ function Fold({ id, icon: Icon, title, hint, open, onToggle, children }: {
       <button type="button" className={ROW} aria-expanded={open} aria-controls={`acct-${id}`} onClick={onToggle}>
         <Icon size={17} className="text-white/50" />
         <span className="flex-1">{title}</span>
-        {hint && <span className="text-zap text-xs">{hint}</span>}
+        {hint && (
+          <span className={`text-xs ${isNew ? "rounded-full bg-zap px-2 py-0.5 text-ink" : "text-zap"}`}>{hint}</span>
+        )}
         <FiChevronDown size={18} className={`text-white/40 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       <div id={`acct-${id}`} hidden={!open} className="px-4 pb-4 pt-1">{open && children}</div>

@@ -20,7 +20,7 @@ const FREE: Choice[] = AVAILABLE_ICONS.map((icon) => ({ icon, label: getIconLabe
 /** Characters only this player has (custom-made or bought), then the free ones. */
 export default function CharacterPicker({ value, onChange }: CharacterPickerProps) {
   const bought = useOwnedCharacters();
-  const requests = useAvatarRequests();
+  const requests = useAvatarRequests() ?? [];
   const unique: Choice[] = [
     ...requests
       .filter((r) => r.status === "ready")
