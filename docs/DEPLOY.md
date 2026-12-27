@@ -45,10 +45,15 @@ Check what a build would use with `make creds-show`.
 
 ## 3. Supabase (production)
 
+For a [word list change](../dictionary/README.md), run
+`python3 dictionary/build_dictionary.py --check` first. Release the web and
+mobile builds from the same revision as the functions. The daily challenge
+generator and both scoring functions bundle the dictionary independently.
+
 ```sh
 make link REF=<project-ref>
 make db-push-prod        # all migrations
-make functions-deploy    # delete-account, daily-challenge, ai-keys, daily-play, notify
+make functions-deploy    # includes daily-challenge, daily-play and room-play
 make secrets-prod        # AI keys + push keys from pass (each one optional)
 make cron-setup-prod     # daily letters + hourly reminders (required: nothing automatic runs without it)
 ```

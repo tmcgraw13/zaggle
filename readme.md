@@ -7,8 +7,9 @@ out. Runs on the web and as iOS and Android apps.
 - **Backend:** Supabase (`supabase/`): accounts, the database, and Edge Functions
   that score every word (`daily-play` for the daily challenge, `room-play` for
   live rooms). Live rooms update over Supabase Realtime.
-- **Dictionary:** `dictionary/`, built from the Collins word list by
-  `python3 dictionary/build_dictionary.py`.
+- **Dictionary:** [SCOWLv2](dictionary/README.md), copyright 2000–2026 by Kevin
+  Atkinson. See the [word list license](dictionary/SCOWL-LICENSE.txt).
+  Rebuild with `python3 dictionary/build_dictionary.py`.
 
 ## Getting started
 

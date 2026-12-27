@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import LegalPage, { SUPPORT_EMAIL } from "@/components/legal/LegalPage";
 
 export const metadata = { title: "Terms of Use · Zaggle" };
 
 export default function TermsPage() {
+  // Embed the same notice in the static mobile export so it works offline.
+  const notice = readFileSync(join(process.cwd(), "public/SCOWL-LICENSE.txt"), "utf8");
   return (
-    <LegalPage title="Terms of Use" updated="December 22, 2026">
+    <LegalPage title="Terms of Use" updated="December 27, 2026">
       <p>
         These terms cover your use of Zaggle, on the web and in the iOS and Android apps. By creating an account or
         playing, you agree to them. If you don&apos;t agree, please don&apos;t use Zaggle.
@@ -37,6 +41,13 @@ export default function TermsPage() {
         available or error-free, and we may change or discontinue features. To the extent the law allows, Zaggle
         isn&apos;t liable for indirect or consequential losses from using it.
       </p>
+
+      <h2>Word list license</h2>
+      <p>Zaggle uses a filtered list of American and British English words from SCOWLv2 (2026.02.25).</p>
+      <details>
+        <summary className="cursor-pointer text-zap">Copyright and permission notice</summary>
+        <p className="mt-3 whitespace-pre-line break-words text-sm">{notice}</p>
+      </details>
 
       <h2>Changes</h2>
       <p>We may update these terms. If the changes are significant we&apos;ll tell you in the app. Continuing to play means you accept them.</p>

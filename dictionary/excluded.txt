@@ -1,0 +1,32 @@
+# Whole spellings only. Include inflections explicitly so e.g. CLASS and
+# ANALYZE remain playable. Upstream's offensive and vulgar tags are incomplete.
+abo abos anal anality anally anus anuses apeshit ass assed asses asslike
+badass bastard bestial bimbo bimboes bimbos bitch bitched bitchen bitches bitchin bitchy
+blowjob bollox boner boners boob boobed boobie boobies boobing boobish boobs booby
+boong boongs buggery chink chinked chinks chinky clit clits cock cocks cockup cockups
+coital coition coitus coonass crapola crappy cum cumming cums
+dago dagoes dagos damn damned damner damners damning damns darkie darkies
+dildo dildoe dildos dipshit douche douched douches dumbass dyke dyked dykes dykey dyking
+erotic erotica erotics erotism erotize fag fagged faggier fagging faggot faggots faggoty faggy
+fagot fagoted fagoter fagots fags fellate fisting floozy fuckoff fuckup fuckups
+genital gip gipped gipper gippers gipping gippo gippos gips goddam goddamn goddams gook gooks
+gyp gypped gypper gyppers gypping gyppo gyppos gyps handjob hardass harlot harlots
+homo homos honkie honkies honky hooker hookers horny hussy incest incests jackass
+jew jewed jewing jews jigaboo jism jisms kike kikes lesbo lesbos lez lezzes lezzie lezzies
+midget midgets milf milfs molest molests nazi nazify nazis negro negroid niggard
+nipple nippled nipples nude nudely nuder nudes nudest nudie nudies nudism nudisms nudist nudists nudity
+nympho nymphos orgasm orgasms orgies orgy penis penises phalli phallic phallus
+pimp pimped pimping pimps pissant pissoir pisspot pooftah poofter poove pooves
+porn pornier porno pornos porns porny prick pricks prostie pubes pubic pussies pussy
+rape raped raper rapers rapes raping rapist rapists ratshit rectal rectum rectums redskin
+retard retards schmuck scrota scrotal scrotum scumbag semen semens
+sex sexed sexes sexier sexiest sexily sexing sexpot sexpots sext sexting sexts sexual sexy
+shag shagged shagger shags skank skanked skanker skanks skanky slut sluts slutty
+smegma smegmas sodom sodoms sodomy spastic spaz spazz spazzed spazzes sperm spermic sperms
+spic spics squaw squaws tardo tit tits tittie titties titty tranny trollop turd turds twat twats
+vagina vaginae vaginal vaginas vulva vulvae vulval vulvar vulvas vulvate
+wank wanked wanker wankers wanking wanks wetback whore whored whores whoring whorish
+wiseass wog woggish wogs yid yids
+
+# Unmarked abbreviations and fragments
+aet dkl emf lbw viz von

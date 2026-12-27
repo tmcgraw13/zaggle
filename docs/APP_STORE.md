@@ -13,11 +13,14 @@ Copy and answers for App Store Connect. Keep the privacy answers in step with
 | SKU | zaggle-ios |
 | Primary category | Games → Word |
 | Secondary category | Games → Puzzle |
-| Content rights | Does not use third-party content |
+| Content rights | Yes, the app uses third-party content. Confirm rights to all other assets before certifying. See the [SCOWLv2 license](../dictionary/SCOWL-LICENSE.txt) for the word list. |
 | Privacy policy URL | https://zaggle.io/privacy |
 | Support URL | https://zaggle.io/support |
 | Marketing URL (optional) | https://zaggle.io |
 | Copyright | 2026 Tek19 |
+
+Before submitting, verify the [dictionary and license](../dictionary/README.md)
+in the new build. Rebuild any archives made with the previous word list.
 
 ## Description (4000 max)
 
@@ -43,11 +46,15 @@ PLAY LIVE
 • Keep score: your win rate and head-to-head record against every rival
 
 COLLECT CHARACTERS
-• Pick your character, and unlock limited-edition ones in the store
+• Pick the character other players see on leaderboards and in live games
 
 Your phone number is only used to sign you in and is never shown to other
 players.
 ```
+
+Mention limited-edition characters only once `character_store` is on and the
+in-app purchases are submitted with the version (see CHARACTER_STORE.md). Likewise,
+drop the PLAY LIVE section if `live_games` is off at launch.
 
 ## Promotional text (170, can change without review)
 
@@ -58,22 +65,28 @@ Today's challenge is live. Find more words than your friends before the clock ru
 ## Keywords (100, comma separated, no spaces)
 
 ```
-word,game,puzzle,spelling,anagram,daily,challenge,friends,letters,scrabble,vocabulary,brain,multiplayer
+word,game,puzzle,spelling,anagram,daily,challenge,friends,letters,vocabulary,brain,multiplayer
 ```
 
-Apple may object to another product's trademark in keywords. If review flags
-it, drop `scrabble`.
+Don't add `scrabble`: Apple rejects other products' trademarks in keywords
+(guideline 2.3.7), and it would put the list over 100 characters.
 
 ## Age rating questionnaire
 
-- Violence, sexual content, profanity, horror, drugs, gambling: **None**
-- Contests: **None**
+Apple's tiers are now 4+, 9+, 13+, 16+ and 18+. Suggested answers:
+
+- Parental controls, age assurance: **No**
 - Unrestricted web access: **No**
-- User-generated content: **Yes** (player names). The answer to "can users
-  report and block" is **yes**.
+- User-generated content: **Yes** (player names, shown to other players)
 - Messaging and chat: **No** (nudges are fixed messages)
-- Result: **4+** under the current scheme. If it comes out 9+ or 12+ because
-  of the user-generated content, that's fine.
+- Social media: **No** (friends and leaderboards, no feed or posts). Read
+  Apple's definition on the page before answering; a yes means at least 13+.
+- Advertising: **No**
+- Shared location, dating and relationships: **No**
+- Profanity, horror, drugs, medical, sexual content, violence, weapons: **None**
+- Gambling, simulated gambling, contests, loot boxes: **None / No**
+- Our Terms and privacy policy say 13 or older, so choose the higher **13+**
+  rating if the calculated one is lower.
 
 ## App privacy ("nutrition label")
 
@@ -120,6 +133,10 @@ name or ban the account. Players accept the Terms (zero tolerance for
 objectionable content) at sign-in.
 
 Account deletion: account menu (top right) > Delete account.
+
+Zaggle uses a filtered SCOWLv2 English word list under a license that allows
+commercial use, modification and redistribution. The notice appears in
+Terms of Use under Word list license.
 ```
 
 If you mention a demo friend like `zaggle_demo`, create it on production first

@@ -397,6 +397,7 @@ verify_jwt = false
 # Checks the caller is in public.admins itself (see delete-account note).
 [functions.daily-challenge]
 verify_jwt = false
+static_files = ["./functions/_shared/SCOWL-LICENSE.txt"]
 
 # Checks the caller is in public.admins itself.
 [functions.ai-keys]
@@ -408,9 +409,11 @@ verify_jwt = false
 
 [functions.daily-play]
 verify_jwt = false
+static_files = ["./functions/_shared/SCOWL-LICENSE.txt"]
 
 [functions.room-play]
 verify_jwt = false
+static_files = ["./functions/_shared/SCOWL-LICENSE.txt"]
 
 [functions.store]
 verify_jwt = false

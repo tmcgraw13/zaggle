@@ -301,6 +301,7 @@ ios-archive: app-prod
 # Zaggle uses only the OS's HTTPS, so ITSAppUsesNonExemptEncryption=false is
 # the truthful declaration. If you ever add your own encryption, change it.
 verify-ios:
+	@python3 dictionary/build_dictionary.py --check
 	@app_path="$(IOS_ARCHIVE)/Products/Applications/App.app"; \
 	if [ ! -d "$$app_path" ]; then echo "No archive at $$app_path. Run 'make ios-archive' first."; exit 1; fi; \
 	fail=0; \
@@ -323,6 +324,10 @@ verify-ios:
 	else echo "  ok      no local URLs in the bundled web app"; fi; \
 	if [ -f "$$app_path/PrivacyInfo.xcprivacy" ]; then echo "  ok      privacy manifest included"; \
 	else echo "  REJECT  PrivacyInfo.xcprivacy missing from the app"; fail=1; fi; \
+	for asset in curated_dictionary.json SCOWL-LICENSE.txt; do \
+		if cmp -s "dictionary/$$asset" "$$app_path/public/$$asset"; then echo "  ok      $$asset matches"; \
+		else echo "  REJECT  $$asset missing or outdated - rebuild with 'make ios-archive'"; fail=1; fi; \
+	done; \
 	cap=$$(/usr/libexec/PlistBuddy -c "Print :UIRequiredDeviceCapabilities:0" "$$plist" 2>/dev/null); \
 	if [ "$$cap" = "arm64" ]; then echo "  ok      requires arm64"; \
 	else echo "  REJECT  UIRequiredDeviceCapabilities should be arm64 (is: $$cap)"; fail=1; fi; \
