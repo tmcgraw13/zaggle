@@ -7,6 +7,7 @@ import type { IconType } from "@/utils/randomIcon";
 import { logDailyOpen } from "@/lib/events";
 import { forgetThisDevice, resumePush } from "@/lib/push";
 import { noteWornAvatar } from "@/lib/wornAvatar";
+import { nameProblem, normalizeUsername, ProfileError, toProfileError, usernameProblem } from "@/lib/profileNames";
 
 export interface Profile {
   id: string;
@@ -116,15 +117,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!session) throw new Error("Not signed in");
       const row: Record<string, string> = { id: session.user.id, display_name: displayName.trim(), icon };
       if (username !== undefined) row.username = normalizeUsername(username);
-      const { data, error } = await getSupabase()
+      const problem = nameProblem(row.display_name) ?? (username !== undefined ? usernameProblem(row.username) : null);
+      if (problem) throw new ProfileError(problem);
+      const { data, error, status: httpStatus } = await getSupabase()
         .from("profiles")
         .upsert(row)
         .select("id, display_name, username, icon")
         .single();
       if (error) {
-        if (error.code === "23505") throw new Error("That username is taken.");
-        if (error.message === "name_not_allowed") throw new Error("That name isn't allowed. Please pick another.");
-        throw error;
+        console.error("Failed to save profile:", error);
+        throw toProfileError(error, httpStatus);
       }
       setProfile(data as Profile);
       setStatus((data as Profile).username ? "ready" : "needs-profile");
@@ -158,12 +160,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-/** Usernames: lowercase letters, numbers and _, 3-15 characters. */
-export const USERNAME_RE = /^[a-z0-9_]{3,15}$/;
-export function normalizeUsername(raw: string): string {
-  return raw.trim().replace(/^@/, "").toLowerCase();
 }
 
 export function useAuth(): AuthContextValue {

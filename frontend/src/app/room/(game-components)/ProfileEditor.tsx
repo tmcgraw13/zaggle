@@ -4,11 +4,12 @@ import React, { useState } from "react";
 import { IconType } from "@/utils/randomIcon";
 import Sheet from "@/components/Sheet";
 import CharacterPicker from "@/components/CharacterPicker";
+import { nameProblem, profileErrorMessage } from "@/lib/profileNames";
 
 interface ProfileEditorProps {
   currentName: string;
   currentIcon: string;
-  onSave: (name: string, icon: IconType) => void;
+  onSave: (name: string, icon: IconType) => Promise<void>;
   onClose: () => void;
 }
 
@@ -23,13 +24,24 @@ const ProfileEditor: React.FC<ProfileEditorProps> = ({
     (currentIcon as IconType) || "dog"
   );
 
-  const hasChanges = name.trim() !== currentName || selectedIcon !== currentIcon;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSave = (e: React.FormEvent) => {
+  const nameIssue = nameProblem(name);
+  const hasChanges = name.trim() !== currentName || selectedIcon !== currentIcon;
+  const canSave = Boolean(name.trim()) && !nameIssue && hasChanges && !busy;
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim() && hasChanges) {
-      onSave(name.trim(), selectedIcon);
+    if (!canSave) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onSave(name.trim(), selectedIcon);
       onClose();
+    } catch (err) {
+      setError(profileErrorMessage(err));
+      setBusy(false);
     }
   };
 
@@ -47,8 +59,9 @@ const ProfileEditor: React.FC<ProfileEditorProps> = ({
             placeholder="Your name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            maxLength={12}
+            aria-invalid={Boolean(nameIssue)}
           />
+          {nameIssue && <p role="alert" className="text-amber-300 text-xs mt-1.5">{nameIssue}</p>}
         </div>
 
         <div>
@@ -56,12 +69,14 @@ const ProfileEditor: React.FC<ProfileEditorProps> = ({
           <CharacterPicker value={selectedIcon} onChange={setSelectedIcon} />
         </div>
 
+        {error && <p role="alert" className="text-rose-300 text-sm font-semibold text-center">{error}</p>}
+
         <div className="flex gap-3">
           <button type="button" onClick={onClose} className="btn-ghost flex-1">
             Cancel
           </button>
-          <button type="submit" disabled={!name.trim() || !hasChanges} className="btn-zap flex-1">
-            Save
+          <button type="submit" disabled={!canSave} className="btn-zap flex-1">
+            {busy ? "Saving…" : "Save"}
           </button>
         </div>
       </form>

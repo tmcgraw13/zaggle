@@ -3,10 +3,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { FiArrowLeft, FiLock } from "react-icons/fi";
-import { useAuth, normalizeUsername, USERNAME_RE } from "./AuthProvider";
+import { useAuth } from "./AuthProvider";
 import CharacterPicker from "@/components/CharacterPicker";
 import { getRandomIcon, IconType } from "@/utils/randomIcon";
 import { formatAsTyped, prettyPhone, toE164 } from "@/lib/phone";
+import { NAME_MAX, nameProblem, normalizeUsername, profileErrorMessage, usernameProblem } from "@/lib/profileNames";
 
 const RESEND_SECONDS = 30;
 
@@ -195,17 +196,19 @@ function ProfileStep() {
   const [error, setError] = useState<string | null>(null);
 
   const handle = normalizeUsername(username);
-  const handleOk = USERNAME_RE.test(handle);
+  const handleIssue = usernameProblem(handle);
+  const nameIssue = nameProblem(name);
+  const canSave = Boolean(name.trim()) && !nameIssue && !handleIssue && !busy;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !handleOk || busy) return;
+    if (!canSave) return;
     setBusy(true);
     setError(null);
     try {
       await saveProfile(name, icon, handle);
     } catch (err) {
-      setError(err instanceof Error && err.message.includes("taken") ? err.message : "Couldn't save that. Try again.");
+      setError(profileErrorMessage(err));
       setBusy(false);
     }
   };
@@ -229,10 +232,14 @@ function ProfileStep() {
           placeholder="Your name"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          maxLength={12}
+          aria-invalid={Boolean(nameIssue)}
+          aria-describedby="display-name-hint"
           autoFocus={!returning}
           autoComplete="nickname"
         />
+        <p id="display-name-hint" className={`text-xs mt-1.5 ${nameIssue ? "text-amber-300" : "text-white/60"}`}>
+          {nameIssue ?? `Up to ${NAME_MAX} characters`}
+        </p>
       </div>
       <div>
         <label className="label" htmlFor="username">Username</label>
@@ -245,15 +252,16 @@ function ProfileStep() {
             placeholder="speller99"
             value={username}
             onChange={(e) => setUsername(e.target.value.replace(/\s/g, ""))}
-            maxLength={16}
+            aria-invalid={Boolean(username && handleIssue)}
+            aria-describedby="username-hint"
             autoFocus={returning}
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
           />
         </div>
-        <p className={`text-xs mt-1.5 ${username && !handleOk ? "text-amber-300" : "text-white/60"}`}>
-          3–15 letters, numbers or _
+        <p id="username-hint" className={`text-xs mt-1.5 ${username && handleIssue ? "text-amber-300" : "text-white/60"}`}>
+          {(username && handleIssue) || "3–15 letters, numbers or _"}
         </p>
       </div>
       {!returning && (
@@ -263,7 +271,7 @@ function ProfileStep() {
         </div>
       )}
       {error && <p role="alert" className="text-rose-300 text-sm font-semibold -mt-2">{error}</p>}
-      <button type="submit" disabled={!name.trim() || !handleOk || busy} className="btn-zap w-full text-lg">
+      <button type="submit" disabled={!canSave} className="btn-zap w-full text-lg">
         {busy ? "Saving…" : "Let's play"}
       </button>
     </form>

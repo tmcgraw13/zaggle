@@ -22,6 +22,7 @@ import { useFlags } from "@/lib/flags";
 import { useAvatarRequests } from "@/lib/avatars";
 import { useOwnedCharacters } from "@/lib/store";
 import { hasWornAvatar } from "@/lib/wornAvatar";
+import { nameProblem, profileErrorMessage } from "@/lib/profileNames";
 
 type SectionId = "name" | "character" | "custom" | "settings";
 
@@ -42,6 +43,7 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
   const request = useAvatarRequests()[0];
 
   if (!profile) return null;
+  const nameIssue = nameProblem(name);
   const changed = name.trim() !== profile.display_name || icon !== profile.icon;
   const phone = session?.user.phone ? prettyPhone(`+${session.user.phone.replace(/^\+/, "")}`) : null;
   // Once they've picked their avatar it lives under Character, so the row has done its job.
@@ -56,8 +58,8 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
     try {
       await fn();
       after?.();
-    } catch {
-      setError("Something went wrong. Try again.");
+    } catch (err) {
+      setError(profileErrorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -97,9 +99,10 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
               className="field"
               aria-label="Name"
               value={name}
-              maxLength={12}
+              aria-invalid={Boolean(nameIssue)}
               onChange={(e) => setName(e.target.value)}
             />
+            {nameIssue && <p role="alert" className="text-amber-300 text-xs mt-1.5">{nameIssue}</p>}
           </Fold>
           <Fold {...fold("character")} icon={FiSmile} title="Character">
             <CharacterPicker value={icon} onChange={setIcon} />
@@ -172,7 +175,7 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
           <div className="sticky bottom-0 -mx-6 -mb-6 px-6 pt-3 pb-6 bg-ink-800 border-t border-white/10">
             <button
               className="btn-zap w-full"
-              disabled={!name.trim() || busy}
+              disabled={!name.trim() || Boolean(nameIssue) || busy}
               onClick={() => run(() => saveProfile(name, icon), onClose)}
             >
               Save
