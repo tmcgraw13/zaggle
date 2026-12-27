@@ -100,6 +100,7 @@ tracking**, purpose **App Functionality**. User ID, Gameplay Content and Product
 | Category | Data type | Why |
 |---|---|---|
 | Contact Info | Phone Number | Sign-in code |
+| Contacts | Contacts | Friends list inside Zaggle (Apple counts a social graph here). We never read the phone's address book |
 | Identifiers | User ID | Account, username |
 | Identifiers | Device ID | Push notification token |
 | User Content | Other User Content | Display name shown to other players; custom avatar requests (the description may be sent to OpenAI to draw the avatar) |
@@ -107,7 +108,7 @@ tracking**, purpose **App Functionality**. User ID, Gameplay Content and Product
 | Usage Data | Product Interaction | App opens and game finishes |
 | Purchases | Purchase History | Owned characters |
 
-Not collected: location, contacts, email, health, browsing, ads data or crash data.
+Not collected: location, the phone's address book, email, health, browsing, ads data or crash data.
 
 ## Export compliance
 
@@ -149,8 +150,9 @@ Terms of Use under Word list license.
 The review account:
 
 1. Supabase → Authentication → Phone → Test phone numbers: add a made-up
-   `1555555XXXX` number with a 6-digit code only you and the reviewers know.
-2. `make review-account-prod PHONE=+1555555XXXX`
+   `1555555XXXX` number with a 6-digit code only you and the reviewers know. Ours
+   are in `pass`: `zaggle/prod/review-phone` and `zaggle/prod/review-code`.
+2. `make review-account-prod PHONE=$(pass show zaggle/prod/review-phone)`
 3. Admin → turn on `app_review_account`, then sign in once with the number and
    give it a clean name and username (names containing "zaggle" are blocked).
 4. After approval, turn the flag off. That signs the account out, blocks its
