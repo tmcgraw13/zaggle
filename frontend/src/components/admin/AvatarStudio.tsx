@@ -12,12 +12,14 @@ export interface AvatarDraft {
   name: string;
   story: string;
   gif: string; // base64
-  checked: boolean;
+  checked: boolean; // the AI is finished with it
+  reviews: { faults: string[] }[]; // one for each look it has had
   created_at: string;
 }
 
 const MAX_OPTIONS = 3;
-const COLUMNS = "id, request_id, idea, change, name, story, gif, checked, created_at";
+const MAX_CHECKS = 4; // as in the avatar-generate function
+const COLUMNS = "id, request_id, idea, change, name, story, gif, checked, reviews, created_at";
 const src = (d: AvatarDraft) => `data:image/gif;base64,${d.gif}`;
 
 export const draftFile = (d: AvatarDraft): File =>
@@ -45,11 +47,12 @@ interface Props {
 export default function AvatarStudio({ request, onPick, pickedId }: Props) {
   const requestId = request?.id;
   const [idea, setIdea] = useState(request?.description ?? "");
-  const [options, setOptions] = useState(1);
+  const [options, setOptions] = useState(MAX_OPTIONS);
   const [drafts, setDrafts] = useState<AvatarDraft[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [change, setChange] = useState("");
-  const [stage, setStage] = useState<"drawing" | "checking" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState<string[]>([]); // drafts still being improved
   const [notes, setNotes] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,19 +68,34 @@ export default function AvatarStudio({ request, onPick, pickedId }: Props) {
 
   const draft = drafts.find((d) => d.id === selected) ?? drafts[0];
 
-  /** Draws, shows the result straight away, then has the AI look it over. */
+  /** Has the AI look a draft over and fix it until it's happy, showing each version. */
+  const improve = async (first: AvatarDraft) => {
+    setWorking((all) => [...all, first.id]);
+    let current = first;
+    // Every version is already saved, so a failed look only means it stays as it is. Now and then one is too slow.
+    let failures = 0;
+    while (!current.checked && failures < 2) {
+      const next = await generate({ action: "check", id: first.id }).catch(() => null);
+      if (!next) {
+        failures++;
+        continue;
+      }
+      current = next.draft;
+      setDrafts((all) => all.map((d) => (d.id === first.id ? next.draft : d)));
+    }
+    setWorking((all) => all.filter((id) => id !== first.id));
+  };
+
+  /** Draws, shows the result straight away, then improves it. */
   const drawOne = async (body: Record<string, unknown>) => {
     const { draft: first, concern } = await generate({ action: "draft", ...body });
     setDrafts((all) => [first, ...all]);
     if (concern) setNotes((all) => [...all, concern]);
-    setStage("checking");
-    // The first version is already saved, so a failed check only means it stays as it is.
-    const checked = await generate({ action: "check", id: first.id }).catch(() => null);
-    if (checked) setDrafts((all) => all.map((d) => (d.id === first.id ? checked.draft : d)));
+    await improve(first);
   };
 
   const draw = async (body: Record<string, unknown>, count: number) => {
-    setStage("drawing");
+    setBusy(true);
     setError(null);
     setNotes([]);
     setSelected(null);
@@ -85,7 +103,7 @@ export default function AvatarStudio({ request, onPick, pickedId }: Props) {
     const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
     if (failed) setError((failed.reason as Error).message);
     else setChange("");
-    setStage(null);
+    setBusy(false);
   };
 
   const remove = async (d: AvatarDraft) => {
@@ -101,7 +119,7 @@ export default function AvatarStudio({ request, onPick, pickedId }: Props) {
     a.click();
   };
 
-  const busy = stage !== null;
+  const improving = draft && working.includes(draft.id);
   return (
     <div className="space-y-3">
       <textarea
@@ -129,10 +147,10 @@ export default function AvatarStudio({ request, onPick, pickedId }: Props) {
           disabled={busy || idea.trim().length < 3}
           onClick={() => draw({ idea, request_id: requestId }, options)}
         >
-          {stage === "drawing" ? "Drawing…" : stage === "checking" ? "Checking the result…" : options === 1 ? "Draw 1 draft" : `Draw ${options} drafts`}
+          {busy ? (working.length ? "Improving…" : "Drawing…") : options === 1 ? "Draw 1 draft" : `Draw ${options} drafts`}
         </button>
       </div>
-      {busy && <p className="text-white/45 text-xs" role="status">This takes 1 to 3 minutes. Each draft shows up as soon as it&apos;s drawn.</p>}
+      {busy && <p className="text-white/45 text-xs" role="status">This takes 2 to 6 minutes. Drafts show up as soon as they&apos;re drawn, then get better while you watch.</p>}
       {error && <p className="text-rose-400 text-sm" role="alert">{error}</p>}
       {notes.map((n) => <p key={n} className="text-amber-300 text-sm">{n}</p>)}
 
@@ -147,8 +165,16 @@ export default function AvatarStudio({ request, onPick, pickedId }: Props) {
               <p className="font-bold break-words">{draft.name}</p>
               <p className="text-white/50 text-xs break-words">{draft.story}</p>
               <p className="text-white/35 text-xs break-words mt-1">{draft.change ? `Changed: ${draft.change}` : draft.idea}</p>
+              {improving && (
+                <p className="text-amber-300 text-xs mt-1" role="status">
+                  Looking it over, round {draft.reviews.length + 1} of up to {MAX_CHECKS}
+                </p>
+              )}
             </div>
           </div>
+          {!draft.checked && !busy && !improving && (
+            <button className="btn-ghost w-full py-2 text-xs" onClick={() => improve(draft)}>Keep improving it</button>
+          )}
           <form
             className="flex gap-2"
             onSubmit={(e) => {
@@ -164,13 +190,13 @@ export default function AvatarStudio({ request, onPick, pickedId }: Props) {
               value={change}
               onChange={(e) => setChange(e.target.value)}
             />
-            <button className="btn-ghost py-2 px-3 text-xs" disabled={busy || change.trim().length < 3}>Change it</button>
+            <button className="btn-ghost py-2 px-3 text-xs" disabled={busy || improving || change.trim().length < 3}>Change it</button>
           </form>
           <div className="flex gap-2">
-            <button className="btn-ghost flex-1 py-2 text-xs" disabled={busy} onClick={() => remove(draft)}>Delete</button>
+            <button className="btn-ghost flex-1 py-2 text-xs" disabled={busy || improving} onClick={() => remove(draft)}>Delete</button>
             <button className="btn-ghost flex-1 py-2 text-xs" onClick={() => download(draft)}>Download</button>
             {onPick && (
-              <button className="btn-zap flex-1 py-2 text-xs" disabled={busy || pickedId === draft.id} onClick={() => onPick(draft)}>
+              <button className="btn-zap flex-1 py-2 text-xs" disabled={improving || pickedId === draft.id} onClick={() => onPick(draft)}>
                 {pickedId === draft.id ? "Chosen" : "Use this one"}
               </button>
             )}
@@ -189,7 +215,7 @@ export default function AvatarStudio({ request, onPick, pickedId }: Props) {
                 onClick={() => setSelected(d.id)}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={src(d)} alt="" className="w-12 h-12" />
+                <img src={src(d)} alt="" className={`w-12 h-12 ${working.includes(d.id) ? "animate-pulse" : ""}`} />
               </button>
             </li>
           ))}

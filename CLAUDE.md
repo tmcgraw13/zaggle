@@ -83,7 +83,11 @@ the migration is broken: fix it.
 - Custom avatars: admins draw them in the dashboard (`avatar-generate`, feature `avatar_generation`).
   The AI writes drawing instructions, never code; `_shared/pixelart.ts` draws them with the same
   shapes as `tools/character-art/draw.py`, and `_shared/character_examples.ts` holds real characters
-  it copies the style from. Only the description is sent. Drafts stay in `public.avatar_drafts`
+  it copies the style from. A new avatar starts from the closest of those characters and the AI sends
+  only what's different (`applyEdit`), so to improve a kind of avatar, add a good character there. The
+  dashboard then calls `check` up to 4 times: a quick look by a call that isn't told what it is, then
+  fixes, which are kept only if a side-by-side judge doesn't prefer the old version. The prompts are in
+  `avatar-generate/prompt.ts`. Only the description is sent. Drafts stay in `public.avatar_drafts`
   until an admin assigns one.
 
 ## Flags and Notifications
