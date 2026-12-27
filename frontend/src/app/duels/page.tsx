@@ -8,6 +8,7 @@ import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import SignIn from "@/components/auth/SignIn";
 import { useAuth } from "@/components/auth/AuthProvider";
 import BadgeButtons from "@/components/social/BadgeButtons";
+import { AddFriendButton, ReportButton } from "@/components/social/PlayerQuickActions";
 import PlayerActions, { type PlayerRef } from "@/components/social/PlayerActions";
 import { duelStats, type DuelResult, type DuelStats, type DuelTotals, type RecentDuel, type Rival } from "@/lib/duels";
 import { useFlags } from "@/lib/flags";
@@ -170,6 +171,7 @@ function Tile({ value, label, note }: { value: React.ReactNode; label: string; n
 }
 
 function RivalRow({ rival: r, onReport }: { rival: Rival; onReport: () => void }) {
+  const [addError, setAddError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const lead = r.wins - r.losses;
   return (
@@ -214,9 +216,11 @@ function RivalRow({ rival: r, onReport }: { rival: Rival; onReport: () => void }
             <span className="text-xs text-white/50">{r.form.length > 1 ? `Last ${r.form.length}, newest on the right` : "Last duel"}</span>
             <span className="flex gap-1">{r.form.map((f, i) => <ResultChip key={i} result={f} />)}</span>
           </div>
-          <button className="text-xs font-semibold text-white/50 hover:text-white/80" onClick={onReport}>
-            Report or block
-          </button>
+          <div className="flex justify-between">
+            <ReportButton player={r} onClick={onReport} />
+            <AddFriendButton player={r} onError={setAddError} />
+          </div>
+          {addError && <p className="text-right text-sm text-rose-400" role="alert">{addError}</p>}
         </div>
       )}
     </div>

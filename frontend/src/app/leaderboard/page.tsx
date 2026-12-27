@@ -34,7 +34,7 @@ function Leaderboards() {
   const [error, setError] = useState<string | null>(null);
   const [canPlay, setCanPlay] = useState<boolean | null>(null); // off until known, so the button doesn't flash
 
-  // Friends are reported from the Friends page, so only other players are tappable here.
+  // Friends have their own options on the Friends page, so only other players are tappable here.
   const [friendIds, setFriendIds] = useState<Set<string> | null>(null); // null until known
 
   const load = useCallback(async () => {
@@ -47,7 +47,7 @@ function Leaderboards() {
       .catch(() => setCanPlay(true));
     listFriends()
       .then((f) => setFriendIds(new Set(f.map((x) => x.user_id))))
-      .catch(() => setFriendIds((ids) => ids ?? new Set())); // unknown: keep reporting available
+      .catch(() => setFriendIds((ids) => ids ?? new Set())); // unknown: keep the row actions available
     try {
       setRows(await leaderboard(tab));
     } catch (e) {
@@ -106,7 +106,7 @@ function Leaderboards() {
       ) : (
         <LeaderList
           rows={rows}
-          canReport={(r) => tab !== "friends" && !!friendIds && !friendIds.has(r.user_id)}
+          canOpen={(r) => tab !== "friends" && !!friendIds && !friendIds.has(r.user_id)}
           onChanged={load}
           secondary={tab === "friends" ? (r) => (r.played_today ? `Today: ${r.today_score}` : "Not played today") : undefined}
           empty={tab === "today" ? "No scores yet today. Be the first!" : "No scores yet this week."}

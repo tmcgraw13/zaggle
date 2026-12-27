@@ -3,6 +3,8 @@ import { useState } from "react";
 import type { LeaderRow } from "@/lib/social";
 import BadgeButtons from "./BadgeButtons";
 import PlayerActions from "./PlayerActions";
+import { AddFriendButton, ReportButton, SideSlot } from "./PlayerQuickActions";
+import { useRowSwipe } from "./useRowSwipe";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
@@ -17,7 +19,7 @@ export default function LeaderList({
   secondary,
   pendingAction,
   empty = "Nobody here yet.",
-  canReport,
+  canOpen,
   onChanged,
 }: {
   rows: LeaderRow[];
@@ -27,46 +29,77 @@ export default function LeaderList({
   /** Shown instead of pendingLabel on rows of players who haven't played (e.g. a nudge button). */
   pendingAction?: (row: LeaderRow) => React.ReactNode;
   empty?: string;
-  /** Rows that open report / block when tapped. None by default: friends are reported from the Friends page. */
-  canReport?: (row: LeaderRow) => boolean;
+  /** Rows that narrow to show Report on the left and Add friend on the right when tapped or swiped left. None by default: friends have theirs on the Friends page. */
+  canOpen?: (row: LeaderRow) => boolean;
   /** Called after the player blocks someone from this list. */
   onChanged?: () => void;
 }) {
-  // The player whose report / block sheet is open.
-  const [selected, setSelected] = useState<LeaderRow | null>(null);
+  // The row showing its buttons, and the player whose report / block sheet is open.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [reporting, setReporting] = useState<LeaderRow | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const swipe = useRowSwipe();
+  const show = (id: string | null) => {
+    if (id === openId) return;
+    setError(null);
+    setOpenId(id);
+  };
+  const toggle = (id: string) => show(openId === id ? null : id);
   if (rows.length === 0) return <p className="text-white/65 text-center py-10 font-semibold">{empty}</p>;
 
   return (
     <>
-    {selected && <PlayerActions player={selected} onClose={() => setSelected(null)} onChanged={onChanged} />}
+    {reporting && <PlayerActions player={reporting} onClose={() => setReporting(null)} onChanged={onChanged} />}
     <ol className="space-y-2">
       {rows.map((r, i) => {
         const pending = pendingLabel && !r.played_today;
         // A gap before the caller's row when they're outside the top 50.
         const gap = i > 0 && r.rank - rows[i - 1].rank > 1;
         const sub = secondary?.(r);
-        const reportable = !r.is_me && !!canReport?.(r);
+        const openable = !r.is_me && !!canOpen?.(r);
+        const open = openable && openId === r.user_id;
         return (
           <li key={r.user_id}>
             {gap && <div className="text-center text-white/25 text-xs font-bold py-1">• • •</div>}
             <div
-              className={`flex items-center gap-2 rounded-2xl px-3 max-[380px]:gap-1 max-[380px]:px-2 py-2.5 border ${
+              className={`flex ${openable ? "touch-pan-y" : ""}`}
+              {...(openable ? swipe(() => show(r.user_id), () => open && show(null)) : {})}
+            >
+            {openable && (
+              <SideSlot side="left" open={open}>
+                <ReportButton player={r} onClick={() => setReporting(r)} />
+              </SideSlot>
+            )}
+            <div
+              className={`flex-1 min-w-0 flex items-center gap-2 rounded-2xl px-3 max-[380px]:gap-1 max-[380px]:px-2 py-2.5 border ${
                 r.is_me ? "bg-zap/10 border-zap/40" : "bg-white/[0.04] border-white/[0.06]"
               } ${pending && !pendingAction ? "opacity-85" : ""}`}
             >
-              <span className="w-6 text-center font-black tabular-nums text-white/60">
-                {pending ? "–" : r.rank <= 3 ? MEDALS[r.rank - 1] : r.rank}
-              </span>
+              {/* Rank, badges and score make way so the name and username stay readable. */}
+              {!open && (
+                <span className="w-6 text-center font-black tabular-nums text-white/60">
+                  {pending ? "–" : r.rank <= 3 ? MEDALS[r.rank - 1] : r.rank}
+                </span>
+              )}
               <span className="w-9 h-9 flex-shrink-0">
                 <PlayerIcon icon={r.icon} />
               </span>
               <span
-                className={`flex-1 min-w-0 ${reportable ? "cursor-pointer" : ""}`}
-                role={reportable ? "button" : undefined}
-                tabIndex={reportable ? 0 : undefined}
-                aria-label={reportable ? `Report or block ${r.display_name}` : undefined}
-                onClick={reportable ? () => setSelected(r) : undefined}
-                onKeyDown={reportable ? (e) => e.key === "Enter" && setSelected(r) : undefined}
+                className={`flex-1 min-w-0 ${openable ? "cursor-pointer" : ""}`}
+                role={openable ? "button" : undefined}
+                tabIndex={openable ? 0 : undefined}
+                aria-expanded={openable ? open : undefined}
+                aria-label={openable ? `Options for ${r.display_name}` : undefined}
+                onClick={openable ? () => toggle(r.user_id) : undefined}
+                onKeyDown={
+                  openable
+                    ? (e) => {
+                        if (e.key !== "Enter" && e.key !== " ") return;
+                        e.preventDefault();
+                        toggle(r.user_id);
+                      }
+                    : undefined
+                }
               >
                 <span className="block font-bold break-words leading-tight">
                   {r.display_name}
@@ -76,8 +109,8 @@ export default function LeaderList({
                   {sub ?? (r.username ? `@${r.username}` : "")}
                 </span>
               </span>
-              <BadgeButtons badges={r.badges} name={r.display_name} isMe={r.is_me} />
-              <span className="text-right max-w-24">
+              {!open && <BadgeButtons badges={r.badges} name={r.display_name} isMe={r.is_me} />}
+              <span className={open ? "hidden" : "text-right max-w-24"}>
                 {pending ? (
                   (!r.is_me && pendingAction?.(r)) || <span className="text-xs font-semibold text-white/65">{pendingLabel}</span>
                 ) : (
@@ -88,6 +121,13 @@ export default function LeaderList({
                 )}
               </span>
             </div>
+            {openable && (
+              <SideSlot side="right" open={open && !!r.username}>
+                <AddFriendButton player={r} onError={setError} />
+              </SideSlot>
+            )}
+            </div>
+            {open && error && <p className="pt-1.5 text-center text-sm text-rose-400" role="alert">{error}</p>}
           </li>
         );
       })}

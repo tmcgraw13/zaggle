@@ -27,12 +27,12 @@ export interface PlayerRef {
  */
 export default function PlayerActions({
   player,
-  onClose,
+  onClose: closeSheet,
   onChanged,
 }: {
   player: PlayerRef;
   onClose: () => void;
-  /** Called after a block, so the caller can reload its list. */
+  /** Called on closing after a block, so the caller can reload its list. */
   onChanged?: () => void;
 }) {
   const [reason, setReason] = useState<ReportReason>("offensive_name");
@@ -41,13 +41,22 @@ export default function PlayerActions({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
+  const [changed, setChanged] = useState(false);
+
+  // Reloading only once the sheet closes keeps its message on screen: some
+  // callers unmount their list, and this sheet with it, while they reload.
+  const onClose = () => {
+    closeSheet();
+    if (changed) onChanged?.();
+  };
+
   const run = async (fn: () => Promise<void>, message: string, blocked: boolean) => {
     setBusy(true);
     setError(null);
     try {
       await fn();
       setDone(message);
-      if (blocked) onChanged?.();
+      if (blocked) setChanged(true);
     } catch (e) {
       setError(e instanceof Error && e.message.includes("too many") ? "You've sent a lot of reports today. Try again tomorrow." : "Something went wrong. Try again.");
     } finally {

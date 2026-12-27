@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { FiCheck, FiMoreHorizontal, FiShare2, FiUserPlus, FiX } from "react-icons/fi";
+import { FiCheck, FiShare2, FiUserPlus, FiX } from "react-icons/fi";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import SignIn from "@/components/auth/SignIn";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -28,6 +28,8 @@ import { useOnlineCount } from "@/components/social/OnlineProvider";
 import BadgeButtons from "@/components/social/BadgeButtons";
 import WinTally from "@/components/social/WinTally";
 import NudgeButton from "@/components/social/NudgeButton";
+import { RemoveFriendButton, ReportButton, SideSlot } from "@/components/social/PlayerQuickActions";
+import { useRowSwipe } from "@/components/social/useRowSwipe";
 import PlayerSearch from "@/components/social/PlayerSearch";
 import PlayerActions, { type PlayerRef } from "@/components/social/PlayerActions";
 
@@ -51,7 +53,8 @@ export default function FriendsPage() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ text: string; good: boolean } | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null); // the friend showing Report and Remove
+  const swipe = useRowSwipe();
   const [blocks, setBlocks] = useState<BlockedPlayer[]>([]);
   const [reportTarget, setReportTarget] = useState<PlayerRef | null>(null);
 
@@ -264,28 +267,43 @@ export default function FriendsPage() {
           </p>
         ) : (
           friends.map((f) => (
-            <div key={f.user_id} className="ny-solid rounded-2xl px-3 py-3 bg-ink-700/90 border border-white/10">
-              <div className="flex items-center gap-3">
+            <div
+              key={f.user_id}
+              className="ny-solid touch-pan-y rounded-2xl px-3 py-3 bg-ink-700/90 border border-white/10"
+              {...swipe(
+                () => setOpenId(f.user_id),
+                () => setOpenId((id) => (id === f.user_id ? null : id))
+              )}
+            >
+              <div className="flex items-center">
+                <SideSlot side="left" open={openId === f.user_id}>
+                  <ReportButton player={f} onClick={() => setReportTarget(f)} />
+                </SideSlot>
                 <span className="w-9 h-9 flex-shrink-0">
                   <PlayerIcon icon={f.icon} />
                 </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block font-bold truncate">
+                <button
+                  className="flex-1 min-w-0 mx-3 text-left"
+                  aria-expanded={openId === f.user_id}
+                  aria-label={`Options for ${f.display_name}`}
+                  onClick={() => setOpenId(openId === f.user_id ? null : f.user_id)}
+                >
+                  <span className={`block font-bold ${openId === f.user_id ? "break-words leading-tight" : "truncate"}`}>
                     {f.display_name}
                     {!flags.wins_and_streaks && f.streak > 1 && (
                       <span className="ml-1.5 text-xs text-orange-300">🔥{f.streak}</span>
                     )}
                   </span>
                   <span className="block text-xs text-white/65 truncate">@{f.username}</span>
-                </span>
-                <BadgeButtons badges={f.badges} name={f.display_name} />
-                <button
-                  className="icon-btn shrink-0" aria-expanded={confirmRemove === f.user_id}
-                  onClick={() => setConfirmRemove(confirmRemove === f.user_id ? null : f.user_id)}
-                  aria-label={`Options for ${f.display_name}`}
-                >
-                  <FiMoreHorizontal size={16} />
                 </button>
+                {openId !== f.user_id && <BadgeButtons badges={f.badges} name={f.display_name} />}
+                <SideSlot side="right" open={openId === f.user_id}>
+                  <RemoveFriendButton
+                    player={f}
+                    disabled={!!busy}
+                    onRemove={() => act(f.user_id, () => removeFriend(f.user_id)).then(() => setOpenId(null))}
+                  />
+                </SideSlot>
               </div>
               <div className="flex justify-around items-center gap-2 mt-3 pt-2.5 border-t border-white/10">
                 {flags.nudges && !f.played_today ? (
@@ -296,29 +314,6 @@ export default function FriendsPage() {
                 <Score value={f.week_score} label="week" />
               </div>
               {flags.wins_and_streaks && <WinTally friend={f} />}
-              {confirmRemove === f.user_id && (
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-3">
-                  <button
-                    className="text-xs font-semibold text-white/70 hover:text-white/80 mr-auto"
-                    onClick={() => {
-                      setConfirmRemove(null);
-                      setReportTarget(f);
-                    }}
-                  >
-                    Report or block
-                  </button>
-                  <button className="btn-ghost py-1.5 px-3 text-xs" onClick={() => setConfirmRemove(null)}>
-                    Cancel
-                  </button>
-                  <button
-                    className="btn py-1.5 px-3 text-xs bg-rose-500 text-white"
-                    disabled={!!busy}
-                    onClick={() => act(f.user_id, () => removeFriend(f.user_id)).then(() => setConfirmRemove(null))}
-                  >
-                    Remove friend
-                  </button>
-                </div>
-              )}
             </div>
           ))
         )}
