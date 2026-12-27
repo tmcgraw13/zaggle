@@ -7,17 +7,19 @@ Copy and answers for App Store Connect. Keep the privacy answers in step with
 
 | Field | Value |
 |---|---|
-| Name | Zaggle |
+| Name | Zaggle: Daily Word Battle |
 | Subtitle (30) | Fast word game with friends |
 | Bundle ID | com.tek19.zaggle |
 | SKU | zaggle-ios |
 | Primary category | Games → Word |
 | Secondary category | Games → Puzzle |
-| Content rights | Yes, the app uses third-party content. Confirm rights to all other assets before certifying. See the [SCOWLv2 license](../dictionary/SCOWL-LICENSE.txt) for the word list. |
+| Content rights | Yes, with the necessary rights. The artwork is our own; see the [SCOWLv2 license](../dictionary/SCOWL-LICENSE.txt) for the word list. |
 | Privacy policy URL | https://zaggle.io/privacy |
 | Support URL | https://zaggle.io/support |
 | Marketing URL (optional) | https://zaggle.io |
-| Copyright | 2026 Tek19 |
+| Copyright | 2026 TEK 19, LLC |
+| Price | Free |
+| Availability | Everywhere except mainland China, which needs AI and security filings |
 
 Before submitting, verify the [dictionary and license](../dictionary/README.md)
 in the new build. Rebuild any archives made with the previous word list.
@@ -83,10 +85,12 @@ Apple's tiers are now 4+, 9+, 13+, 16+ and 18+. Suggested answers:
   Apple's definition on the page before answering; a yes means at least 13+.
 - Advertising: **No**
 - Shared location, dating and relationships: **No**
-- Profanity, horror, drugs, medical, sexual content, violence, weapons: **None**
-- Gambling, simulated gambling, contests, loot boxes: **None / No**
-- Our Terms and privacy policy say 13 or older, so choose the higher **13+**
-  rating if the calculated one is lower.
+- Profanity, horror, drugs, medical, sexual content, violence: **None**
+- Weapons: **Infrequent** (the archer and ninja characters)
+- Contests: **Frequent** (Apple counts competing for rankings)
+- Gambling, simulated gambling, loot boxes: **None / No**
+- Result: **13+**, which matches our Terms and privacy policy. Apple won't sell it in
+  Afghanistan or Morocco with these answers.
 
 ## App privacy ("nutrition label")
 
@@ -124,7 +128,10 @@ number and code above; no SMS is sent for it.
 To try the main features:
 1. Tap Daily Challenge and play a 60-second run.
 2. Open the trophy icon to see daily, weekly and friends leaderboards.
-3. Open the friends icon to add a friend by username (try "zaggle_demo").
+3. Tap Play with friends to create a live room. It needs a second player to join
+   with the room code.
+4. Tap Practice round for an untimed walkthrough you can repeat. The daily
+   challenge allows one run per day. "How to play" is at the top left.
 
 User-generated content: display names and usernames are filtered on save.
 Tap any player who isn't a friend on the Today or This week leaderboard, then
@@ -139,8 +146,15 @@ commercial use, modification and redistribution. The notice appears in
 Terms of Use under Word list license.
 ```
 
-If you mention a demo friend like `zaggle_demo`, create it on production first
-with a clean name and a score, so the reviewer sees populated leaderboards.
+The review account:
+
+1. Supabase → Authentication → Phone → Test phone numbers: add a made-up
+   `1555555XXXX` number with a 6-digit code only you and the reviewers know.
+2. `make review-account-prod PHONE=+1555555XXXX`
+3. Admin → turn on `app_review_account`, then sign in once with the number and
+   give it a clean name and username (names containing "zaggle" are blocked).
+4. After approval, turn the flag off. That signs the account out, blocks its
+   sign-in and hides it from players. Turn it back on for the next review.
 
 ## Screenshots
 

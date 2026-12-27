@@ -29,7 +29,7 @@ NPX      := cd $(FRONTEND) && npx
         db-start db-stop db-status db-logs migrate env-local admin-grant cron-setup drop-now \
         ios-local android-local \
         check-creds creds-show app-prod ios-prod ios-archive verify-ios android-prod \
-        link db-push-prod functions-deploy secrets-prod store-secrets-prod admin-grant-prod cron-setup-prod \
+        link db-push-prod functions-deploy secrets-prod store-secrets-prod admin-grant-prod review-account-prod cron-setup-prod \
         icons characters clean
 
 # ============================================================
@@ -139,6 +139,7 @@ help:
 	@echo "  store-secrets-prod  Set Stripe, Apple and Google store keys from pass"
 	@echo "  secrets-prod      Set Edge Function secrets (AI keys, APNs, FCM) from pass"
 	@echo "  admin-grant-prod  Make a production player admin: PHONE=+1..."
+	@echo "  review-account-prod  Set the App Review test number: PHONE=+1555555..."
 	@echo "  cron-setup-prod   Wire the 4am drop on production (run once)"
 	@echo ""
 	@echo "UTILITIES"
@@ -424,6 +425,20 @@ admin-grant-prod:
 	SUPABASE_DB_PASSWORD="$$db_pass" supabase db query --linked \
 	  "insert into public.admins (user_id) select id from auth.users where phone = '$$digits' on conflict do nothing;" \
 	  && echo "Admin granted to $(PHONE) (if that number has signed in)."
+
+# The number reviewers sign in with. It must match a test number (with a fixed
+# code) in Supabase → Authentication → Phone. The app_review_account flag then
+# turns that account on and off from the admin panel.
+review-account-prod:
+	@digits=$$(echo "$(PHONE)" | tr -cd '0-9'); \
+	case "$$digits" in 1555555????) ;; *) echo "Usage: make review-account-prod PHONE=+1555555XXXX (a made-up 555 number, never a real one)"; exit 1;; esac; \
+	db_pass="$$(pass show $(PASS_PREFIX)/supabase-db-password 2>/dev/null | head -1)"; \
+	[ -n "$$db_pass" ] || { echo "Missing $(PASS_PREFIX)/supabase-db-password in pass."; exit 1; }; \
+	SUPABASE_DB_PASSWORD="$$db_pass" supabase db query --linked \
+	  "DELETE FROM vault.secrets WHERE name = 'zaggle_review_phone'; \
+	   SELECT vault.create_secret('$$digits', 'zaggle_review_phone'); \
+	   SELECT public._sync_review_account();" >/dev/null \
+	  && echo "Review number set. Turn on app_review_account in the admin panel before you submit."
 
 # Production 4am drop: shared secret in pass, set on the function and in Vault.
 #   pass generate -n zaggle/prod/cron-secret 32    (one time)
