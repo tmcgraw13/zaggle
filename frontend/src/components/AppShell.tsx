@@ -26,22 +26,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <PurchaseRecovery />
       <FlagsProvider>
         <NewYearTheme />
-        {showNavbar && (
-          <div className="shell-nav relative z-50 shrink-0" style={{ paddingTop: "env(safe-area-inset-top)" }}>
-            <Navbar />
-          </div>
-        )}
-        {/* main is the single scroll container: body is fixed (for the game), so
-            long pages like /admin scroll here; game screens fit and don't move. */}
-        <main
-          ref={main}
-          className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${showNavbar ? "play-space" : ""}`}
-          style={{
-            paddingTop: showNavbar ? 0 : "env(safe-area-inset-top)",
-          }}
-        >
-          <OnlineProvider>{children}</OnlineProvider>
-        </main>
+        {/* Covers the navbar too: the account sheet it opens shows the count. */}
+        <OnlineProvider>
+          {showNavbar && (
+            <div className="shell-nav relative z-50 shrink-0" style={{ paddingTop: "env(safe-area-inset-top)" }}>
+              <Navbar />
+            </div>
+          )}
+          {/* main is the single scroll container: body is fixed (for the game), so
+              long pages like /admin scroll here; game screens fit and don't move. */}
+          <main
+            ref={main}
+            className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${showNavbar ? "play-space" : ""}`}
+            style={{
+              paddingTop: showNavbar ? 0 : "env(safe-area-inset-top)",
+            }}
+          >
+            {children}
+          </main>
+        </OnlineProvider>
       </FlagsProvider>
     </AuthProvider>
   );

@@ -24,7 +24,6 @@ import { formatAsTyped } from "@/lib/phone";
 import { inviteUrl, shareInviteText } from "@/lib/invite";
 import { buzz } from "@/lib/haptics";
 import { useFlags } from "@/lib/flags";
-import { useOnlineCount } from "@/components/social/OnlineProvider";
 import BadgeButtons from "@/components/social/BadgeButtons";
 import WinTally from "@/components/social/WinTally";
 import NudgeButton from "@/components/social/NudgeButton";
@@ -47,7 +46,6 @@ export default function FriendsPage() {
   const { status, profile } = useAuth();
   const flags = useFlags();
   const { requests } = useFriendRequests();
-  const online = useOnlineCount();
   const [friends, setFriends] = useState<Friend[] | null>(null);
   const [mode, setMode] = useState<Mode>("username");
   const [input, setInput] = useState("");
@@ -128,15 +126,7 @@ export default function FriendsPage() {
   return (
     <div className="max-w-md mx-auto px-4 pb-16 pt-5 space-y-6">
       <header>
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-black">Friends</h1>
-          {online !== null && online > 0 && (
-            <span className="flex items-center gap-1.5 text-xs font-bold text-white/60 tabular-nums">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden />
-              {online.toLocaleString()} online now
-            </span>
-          )}
-        </div>
+        <h1 className="text-2xl font-black">Friends</h1>
         <p className="text-white/70 text-sm">
           You&apos;re <span className="text-white font-bold">@{profile?.username}</span>. Add friends to compete on the
           daily challenge.

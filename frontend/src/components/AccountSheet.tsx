@@ -12,6 +12,7 @@ import CharacterPicker from "./CharacterPicker";
 import CustomAvatarSection from "./CustomAvatarSection";
 import NotificationsRow from "./NotificationsRow";
 import Badges from "./social/Badges";
+import { useOnlineCount } from "./social/OnlineProvider";
 import { useMyBadges } from "@/lib/badges";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import { useAuth } from "./auth/AuthProvider";
@@ -35,6 +36,7 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
   const [section, setSection] = useState<SectionId | null>(null);
   const flags = useFlags();
   const badges = useMyBadges();
+  const online = useOnlineCount();
   const ownsLimited = useOwnedCharacters().length > 0;
   const request = useAvatarRequests()[0];
 
@@ -72,6 +74,12 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
           <div className="flex-1 min-w-0">
             <h2 className="text-2xl font-black truncate">{name.trim() || profile.display_name}</h2>
             {profile.username && <p className="text-white/45 text-sm font-semibold">@{profile.username}</p>}
+            {online !== null && online > 0 && (
+              <p className="mt-1 flex items-center gap-1.5 text-xs font-bold text-white/60 tabular-nums">
+                <span className="w-2 h-2 rounded-full bg-emerald-400" aria-hidden />
+                {online.toLocaleString()} online now
+              </p>
+            )}
             {flags.badges && badges.length > 0 && <div className="mt-1.5"><Badges badges={badges} labelled /></div>}
           </div>
           <button className="icon-btn w-9 h-9 flex-shrink-0" onClick={onClose} aria-label="Close">

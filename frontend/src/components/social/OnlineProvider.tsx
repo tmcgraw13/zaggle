@@ -32,7 +32,7 @@ function onlineId(): string {
 /**
  * Counts this player as online wherever they are in the app, through Supabase
  * Presence on the private "online" channel. Wraps the whole app so people in
- * a game count too, not just those looking at the Friends page.
+ * a game count too, not just those looking at their profile.
  */
 export function OnlineProvider({ children }: { children: React.ReactNode }) {
   const { status, session } = useAuth();
