@@ -90,10 +90,11 @@ export default function PracticePage() {
     <div className="h-full flex flex-col">
       <section className="mx-4 mt-1 rounded-2xl border border-grape/50 bg-grape/15 px-4 py-3 sm:mx-auto sm:w-full sm:max-w-md" aria-live="polite">
         {finished ? (
-          <div className="space-y-3">
+          <div className="space-y-3 [@media(max-height:620px)]:space-y-2">
             <p>
               <span className="block font-black">You&apos;re ready!</span>
-              <span className="block text-sm text-white/75">
+              {/* Short screens need this space for the tiles. */}
+              <span className="block text-sm text-white/75 [@media(max-height:620px)]:hidden">
                 Rounds last 60 seconds. Words must be in Zaggle&apos;s English word list (US and UK spellings). Stuck? Shuffle 3 tiles.
               </span>
             </p>
@@ -103,14 +104,9 @@ export default function PracticePage() {
             </div>
           </div>
         ) : (
-          <div className="flex items-start gap-3">
-            <p className="flex-1" key={step}>
-              <span className="block font-black animate-fade-up">
-                <span className="text-grape-400">{step + 1}/{STEPS.length}</span> {STEPS[step].title}
-              </span>
-              <span className="block text-sm leading-snug text-white/75">{STEPS[step].body}</span>
-            </p>
-            <div className="flex shrink-0 items-center gap-3">
+          <div>
+            {/* The buttons float beside the title so the text can use the full width below them. */}
+            <div className="relative z-10 float-right ml-3 flex items-center gap-3">
               <Link href="/" onClick={markPracticed} className="py-1.5 text-xs font-bold text-white/60 underline underline-offset-2">
                 Skip
               </Link>
@@ -118,6 +114,12 @@ export default function PracticePage() {
                 Next
               </button>
             </div>
+            <p key={step}>
+              <span className="block font-black leading-tight animate-fade-up">
+                <span className="text-grape-400">{step + 1}/{STEPS.length}</span> {STEPS[step].title}
+              </span>
+              <span className="block text-sm leading-snug text-white/75">{STEPS[step].body}</span>
+            </p>
           </div>
         )}
       </section>

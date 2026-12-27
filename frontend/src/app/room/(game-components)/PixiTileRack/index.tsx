@@ -31,6 +31,14 @@ export interface PixiTileRackProps {
   onWordSubmit: (word: string) => void;
   onWordChange?: (word: string, isValid: boolean, points: number) => void;
   disabled?: boolean;
+  /** Where the free space between the word slots and the tiles is, for things that float over the rack. */
+  onBandChange?: (band: RackBand) => void;
+}
+
+/** In px, from the top of the rack. */
+export interface RackBand {
+  top: number;
+  height: number;
 }
 
 export interface PixiTileRackRef {
@@ -41,15 +49,15 @@ export interface PixiTileRackRef {
   getWord: () => string;
 }
 
-// Get responsive tile size
-function getTileSize(): number {
-  if (typeof window === "undefined") return 56;
-  const width = window.innerWidth;
-  // Scale tile size based on screen width
-  if (width < 360) return 44;
-  if (width < 400) return 48;
-  if (width < 500) return 52;
-  return 60;
+const TILES = 7;
+const GAP = 0.15; // of a tile
+const SIDE_MARGIN = 8;
+const MAX_TILE = 60;
+
+/** The biggest tile that lets a full row fit, however narrow the screen (iPhone Display Zoom is 320px). */
+function getTileSize(width: number): number {
+  const fits = Math.floor((width - 2 * SIDE_MARGIN) / (TILES + (TILES - 1) * GAP));
+  return Math.max(16, Math.min(MAX_TILE, fits));
 }
 
 /** A mouse or trackpad means there's almost certainly a keyboard too. */
@@ -60,8 +68,11 @@ function useHasKeyboard(): boolean {
 }
 
 const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
-  ({ hand, dictionary, onWordSubmit, onWordChange, disabled = false }, ref) => {
+  ({ hand, dictionary, onWordSubmit, onWordChange, disabled = false, onBandChange }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
+    const barRef = useRef<HTMLDivElement>(null);
+    const onBandChangeRef = useRef(onBandChange);
+    onBandChangeRef.current = onBandChange;
     const appRef = useRef<PIXI.Application | null>(null);
     const slotManagerRef = useRef<SlotManager | null>(null);
     const tileManagerRef = useRef<TileManager | null>(null);
@@ -160,8 +171,18 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         appRef.current = null;
       }
 
-      const SLOT_SIZE = getTileSize();
-      const SLOT_GAP = Math.round(SLOT_SIZE * 0.15);
+      // The tiles sit just above the button bar (whose height includes the safe area).
+      // On a short screen both rows move outwards to leave room for the buttons between them.
+      const rowPadding = (height: number, tileSize: number) => {
+        const bar = barRef.current?.offsetHeight ?? 176;
+        const roomy = { top: 20, bottom: bar + 4 };
+        const between = height - roomy.top - roomy.bottom - 2 * tileSize;
+        return between < 80 ? { top: 6, bottom: bar - 14 } : roomy;
+      };
+      const reportBand = (height: number, tileSize: number) => {
+        const { top, bottom } = rowPadding(height, tileSize);
+        onBandChangeRef.current?.({ top: top + tileSize, height: Math.max(0, height - top - bottom - 2 * tileSize) });
+      };
 
       // Create Pixi application
       const app = new PIXI.Application();
@@ -170,6 +191,9 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
       const initApp = async () => {
         const width = container.clientWidth;
         const height = container.clientHeight || 300;
+        const SLOT_SIZE = getTileSize(width);
+        const SLOT_GAP = Math.round(SLOT_SIZE * GAP);
+        const pad = rowPadding(height, SLOT_SIZE);
 
         await app.init({
           width,
@@ -200,13 +224,13 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
 
         app.stage.addChild(slotsLayer, tilesLayer);
 
-        // Create slot manager - leave 180px at bottom for fixed button bar + extra safety margin
+        // Create slot manager
         const slotManager = new SlotManager({
           app,
           slotSize: SLOT_SIZE,
           slotGap: SLOT_GAP,
-          padding: 20,
-          bottomPadding: 180,
+          padding: pad.top,
+          bottomPadding: pad.bottom,
           slotsLayer,
         });
 
@@ -228,6 +252,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         if (dealt.length > 0) {
           tileManager.createTiles(dealt, slotManager.getRackPositions(dealt.length));
         }
+        reportBand(height, SLOT_SIZE);
         handleResize(); // in case the space changed while Pixi was starting
       };
 
@@ -237,9 +262,9 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
       const handleResize = () => {
         if (!appRef.current || !containerRef.current) return;
 
-        const SLOT_SIZE = getTileSize();
-        const SLOT_GAP = Math.round(SLOT_SIZE * 0.15);
         const width = containerRef.current.clientWidth;
+        const SLOT_SIZE = getTileSize(width);
+        const SLOT_GAP = Math.round(SLOT_SIZE * GAP);
         const height = containerRef.current.clientHeight || 300;
         // Same size: don't disturb a word that's being spelled.
         if (width === appRef.current.screen.width && height === appRef.current.screen.height) return;
@@ -250,8 +275,10 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         appRef.current.stage.hitArea = appRef.current.screen;
 
         if (slotManagerRef.current) {
-          slotManagerRef.current.updateDimensions(SLOT_SIZE, SLOT_GAP, 20, 180);
+          const pad = rowPadding(height, SLOT_SIZE);
+          slotManagerRef.current.updateDimensions(SLOT_SIZE, SLOT_GAP, pad.top, pad.bottom);
           slotManagerRef.current.layoutSlots();
+          reportBand(height, SLOT_SIZE);
         }
 
         if (tileManagerRef.current && slotManagerRef.current) {
@@ -345,6 +372,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
 
         {/* Fixed bottom bar - always visible */}
         <div
+          ref={barRef}
           className="fixed left-0 right-0 bottom-0 z-50 bg-gradient-to-t from-ink via-ink/95 to-transparent pt-6"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >

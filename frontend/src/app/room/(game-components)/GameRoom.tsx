@@ -30,11 +30,19 @@ const toPlayer = (p: RoomPlayer, hand: string[] = [], next?: string[]): Player =
   max_combo: p.max_combo,
 });
 
+/** How many players the live scores can list in this height, keeping a row for you if not everyone fits. */
+function scoreRows(height: number, players: number): number {
+  const rows = Math.floor((height - 44) / 30); // header, padding and borders, then 30px each
+  return Math.max(1, Math.min(10, rows >= players ? rows : rows - 1));
+}
+
 /** Lobby, round and results for one room. `room` is kept current by useRoom. */
 function GameRoom({ room, onEditProfile }: GameRoomProps) {
   const router = useRouter();
   const meRow = room.players.find((p) => p.is_me);
   const players = useMemo(() => room.players.map((p) => toPlayer(p)), [room.players]);
+  // Memoized: the live scores re-rank (and drop their highlight) whenever this changes.
+  const racers = useMemo(() => room.players.filter((p) => p.in_round).map((p) => toPlayer(p)), [room.players]);
   const isHost = !!meRow?.is_host;
   const myName = meRow?.display_name ?? "";
 
@@ -120,17 +128,24 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
       {/* Round in progress */}
       {inRound && roundPlayer && startTime && (
         <div className="h-full overflow-hidden relative">
-          {players.length > 1 && (
-            <div className="absolute left-2 lg:left-[calc(50%-26rem)] top-1/2 -translate-y-1/2 z-40 w-32">
-              <Leaderboard
-                players={room.players.filter((p) => p.in_round).map((p) => toPlayer(p))}
-                currentPlayer={myName}
-                collapsed={false}
-                maxPlayers={10}
-              />
-            </div>
-          )}
-          <PlayerActionPanel key={room.round} player={roundPlayer} gameCode={room.code} startTime={startTime} />
+          <PlayerActionPanel
+            key={room.round}
+            player={roundPlayer}
+            gameCode={room.code}
+            startTime={startTime}
+            aside={(height) =>
+              players.length > 1 && (
+                <div className="absolute left-2 lg:left-[calc(50%-26rem)] top-1/2 -translate-y-1/2 z-40 w-32 max-w-[calc(100%-10.5rem)]">
+                  <Leaderboard
+                    players={racers}
+                    currentPlayer={myName}
+                    collapsed={false}
+                    maxPlayers={scoreRows(height, racers.length)}
+                  />
+                </div>
+              )
+            }
+          />
           <RoundCountdown
             key={`countdown-${room.round}`}
             startTime={startTime}

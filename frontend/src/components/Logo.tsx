@@ -13,8 +13,8 @@ export default function Logo({ size = "sm", animate = false }: LogoProps) {
   const lg = size === "lg";
   const dims = lg
     ? "w-12 h-12 text-[28px] sm:w-16 sm:h-16 sm:text-[38px] rounded-2xl"
-    : "w-7 h-7 text-[16px] rounded-lg ztile-retro-sm";
-  const gap = lg ? "gap-1.5 sm:gap-2" : "gap-1";
+    : "w-7 h-7 text-[16px] max-[379px]:w-[22px] max-[379px]:h-[22px] max-[379px]:text-[13px] rounded-lg max-[379px]:rounded-md ztile-retro-sm";
+  const gap = lg ? "gap-1.5 sm:gap-2" : "gap-1 max-[379px]:gap-0.5";
 
   return (
     <div className="inline-flex flex-col items-center" aria-label="Zaggle">

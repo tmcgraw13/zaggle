@@ -6,7 +6,7 @@ import Sheet from "@/components/Sheet";
 import { roomEngine, type GameEngine } from "./engines";
 import { Player } from "@/models/player";
 import CountdownTimer from "@/components/CountdownTimer";
-import PixiTileRack, { PixiTileRackRef } from "./PixiTileRack";
+import PixiTileRack, { type PixiTileRackRef, type RackBand } from "./PixiTileRack";
 import { calculatePoints, formatPoints } from "@/utils/scoring";
 import { COMBO_WINDOW_MS, difficultyBonus, loadDictionary, predictPlay, type Dictionary } from "@/lib/gameRules";
 import type { PlayResult } from "./engines";
@@ -28,6 +28,9 @@ interface ScorePopup {
 // Point penalty for manual shuffle
 const SHUFFLE_PENALTY = 5;
 
+// Three 44px buttons, their gaps, and a little air.
+const TOOLS_COLUMN_HEIGHT = 160;
+
 interface PlayerActionPanelProps {
   player: Player;
   gameCode: string;
@@ -40,6 +43,8 @@ interface PlayerActionPanelProps {
   untimed?: boolean;
   /** Every word that counted, as it's played. `usedWildcard` if a wildcard was in it. */
   onWord?: (play: { combo: number; usedWildcard: boolean }) => void;
+  /** Shown between the word slots and the tiles (the live scores); told how many px high that space is. */
+  aside?: (height: number) => React.ReactNode;
 }
 
 const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
@@ -50,6 +55,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   timeUpNote = "Tallying scores…",
   untimed = false,
   onWord,
+  aside,
 }) => {
   const eng = useMemo(() => engine ?? roomEngine(gameCode), [engine, gameCode]);
   const [message, setMessage] = useState<string>("");
@@ -62,6 +68,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   const [isTimeUp, setIsTimeUp] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [isShuffling, setIsShuffling] = useState(false);
+  const [band, setBand] = useState<RackBand | null>(null);
 
   // Juice / engagement state
   const [combo, setCombo] = useState(0);
@@ -567,7 +574,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
       )}
 
       {/* PixiTileRack - takes all remaining space */}
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <div className="relative flex-1 min-h-0 overflow-hidden">
         <PixiTileRack
           ref={tileRackRef}
           hand={current_player.hand || []}
@@ -575,7 +582,56 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
           onWordSubmit={handleWordSubmit}
           onWordChange={handleWordChange}
           disabled={isSubmitting || isShuffling || isTimeUp}
+          onBandChange={setBand}
         />
+        {/* Floats between the word slots and the tiles, so it never covers either. */}
+        {band && (
+          <div className="pointer-events-none absolute inset-x-0" style={{ top: band.top, height: band.height }}>
+            {aside?.(band.height)}
+            {/* Side tools: shuffle, sound, history. In a row when there's no room for a column. */}
+            <div
+              className={`absolute right-3 lg:right-[calc(50%-22rem)] top-1/2 -translate-y-1/2 z-20 flex gap-2 pointer-events-auto ${
+                band.height >= TOOLS_COLUMN_HEIGHT ? "flex-col" : "flex-row"
+              }`}
+            >
+              {wordCount !== null && wordCount > 0 && !isTimeUp && (
+                <button
+                  onClick={performShuffle}
+                  disabled={isShuffling}
+                  className={`icon-btn w-11 h-11 disabled:opacity-50 ${
+                    wordCount <= 15 ? "!bg-zap/15 !border-zap/50 !text-zap" : ""
+                  }`}
+                  title={wordCount <= 15 ? "Free shuffle!" : `Shuffle costs ${SHUFFLE_PENALTY} points`}
+                  aria-label={wordCount <= 15 ? "Free shuffle" : `Shuffle (-${SHUFFLE_PENALTY}pts)`}
+                >
+                  <FiShuffle size={18} className={isShuffling ? "animate-spin" : ""} />
+                </button>
+              )}
+              <button
+                onClick={toggleMute}
+                className="icon-btn w-11 h-11"
+                aria-label={muted ? "Unmute sounds" : "Mute sounds"}
+                title={muted ? "Unmute" : "Mute"}
+              >
+                {muted ? <FiVolumeX size={18} /> : <FiVolume2 size={18} />}
+              </button>
+              <button
+                type="button"
+                className="icon-btn w-11 h-11 relative"
+                onClick={() => setShowHistory(true)}
+                aria-label="Show word history"
+                title="Your words"
+              >
+                <FiList size={18} />
+                {history.length > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zap text-ink text-[10px] font-black flex items-center justify-center">
+                    {history.length}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Time's up overlay */}
@@ -587,45 +643,6 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
           </div>
         </div>
       )}
-
-      {/* Side tools: shuffle, sound, history */}
-      <div className="absolute right-3 lg:right-[calc(50%-22rem)] top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2">
-        {wordCount !== null && wordCount > 0 && !isTimeUp && (
-          <button
-            onClick={performShuffle}
-            disabled={isShuffling}
-            className={`icon-btn w-11 h-11 disabled:opacity-50 ${
-              wordCount <= 15 ? "!bg-zap/15 !border-zap/50 !text-zap" : ""
-            }`}
-            title={wordCount <= 15 ? "Free shuffle!" : `Shuffle costs ${SHUFFLE_PENALTY} points`}
-            aria-label={wordCount <= 15 ? "Free shuffle" : `Shuffle (-${SHUFFLE_PENALTY}pts)`}
-          >
-            <FiShuffle size={18} className={isShuffling ? "animate-spin" : ""} />
-          </button>
-        )}
-        <button
-          onClick={toggleMute}
-          className="icon-btn w-11 h-11"
-          aria-label={muted ? "Unmute sounds" : "Mute sounds"}
-          title={muted ? "Unmute" : "Mute"}
-        >
-          {muted ? <FiVolumeX size={18} /> : <FiVolume2 size={18} />}
-        </button>
-        <button
-          type="button"
-          className="icon-btn w-11 h-11 relative"
-          onClick={() => setShowHistory(true)}
-          aria-label="Show word history"
-          title="Your words"
-        >
-          <FiList size={18} />
-          {history.length > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zap text-ink text-[10px] font-black flex items-center justify-center">
-              {history.length}
-            </span>
-          )}
-        </button>
-      </div>
 
       {/* Word history sheet */}
       {showHistory && (
