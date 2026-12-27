@@ -21,6 +21,7 @@ import { prettyPhone } from "@/lib/phone";
 import { useFlags } from "@/lib/flags";
 import { useAvatarRequests } from "@/lib/avatars";
 import { useOwnedCharacters } from "@/lib/store";
+import { hasWornAvatar } from "@/lib/wornAvatar";
 
 type SectionId = "name" | "character" | "custom" | "settings";
 
@@ -43,8 +44,11 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
   if (!profile) return null;
   const changed = name.trim() !== profile.display_name || icon !== profile.icon;
   const phone = session?.user.phone ? prettyPhone(`+${session.user.phone.replace(/^\+/, "")}`) : null;
+  // Once they've picked their avatar it lives under Character, so the row has done its job.
+  const madeIcon = request?.status === "ready" ? `custom/${request.file}` : null;
+  const usedCustom = madeIcon !== null && (icon === madeIcon || hasWornAvatar(madeIcon));
   // After the offer ends, players who asked can still follow their request.
-  const showCustom = flags.avatar_requests || Boolean(request);
+  const showCustom = !usedCustom && (flags.avatar_requests || Boolean(request));
 
   const run = async (fn: () => Promise<unknown>, after?: () => void) => {
     setBusy(true);

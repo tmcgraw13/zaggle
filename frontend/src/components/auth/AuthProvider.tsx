@@ -6,6 +6,7 @@ import { getSupabase, supabaseConfigured } from "@/lib/supabase";
 import type { IconType } from "@/utils/randomIcon";
 import { logDailyOpen } from "@/lib/events";
 import { forgetThisDevice, resumePush } from "@/lib/push";
+import { noteWornAvatar } from "@/lib/wornAvatar";
 
 export interface Profile {
   id: string;
@@ -56,6 +57,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .rpc("is_admin")
       .then(({ data }) => setIsAdmin(data === true));
   }, [status, session?.user.id]);
+
+  useEffect(() => noteWornAvatar(profile?.icon), [profile?.icon]);
 
   const loadProfile = useCallback(async (s: Session | null) => {
     if (!s) {
