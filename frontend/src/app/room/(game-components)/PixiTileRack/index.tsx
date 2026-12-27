@@ -55,9 +55,11 @@ const SIDE_MARGIN = 8;
 const MAX_TILE = 60;
 
 /** The biggest tile that lets a full row fit, however narrow the screen (iPhone Display Zoom is 320px). */
-function getTileSize(width: number): number {
+function getTileSize(width: number, availableHeight: number): number {
   const fits = Math.floor((width - 2 * SIDE_MARGIN) / (TILES + (TILES - 1) * GAP));
-  return Math.max(16, Math.min(MAX_TILE, fits));
+  // Reserve space between both rows for the 44px tools and the cost tag.
+  const vertical = Math.floor((availableHeight - 64) / 2);
+  return Math.max(16, Math.min(MAX_TILE, fits, vertical));
 }
 
 /** A mouse or trackpad means there's almost certainly a keyboard too. */
@@ -154,6 +156,11 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
       [dictionary, onWordChange]
     );
 
+    // The stage lives for the whole round. Keep input validation in sync
+    // with the async dictionary without recreating the tiles.
+    const latestChange = useRef(handleWordChange);
+    latestChange.current = handleWordChange;
+
     // Initialize Pixi app
     useEffect(() => {
       if (!containerRef.current) return;
@@ -177,7 +184,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         const bar = barRef.current?.offsetHeight ?? 176;
         const roomy = { top: 20, bottom: bar + 4 };
         const between = height - roomy.top - roomy.bottom - 2 * tileSize;
-        return between < 80 ? { top: 6, bottom: bar - 14 } : roomy;
+        return between < 80 ? { top: 6, bottom: bar - 5 } : roomy;
       };
       const reportBand = (height: number, tileSize: number) => {
         const { top, bottom } = rowPadding(height, tileSize);
@@ -191,7 +198,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
       const initApp = async () => {
         const width = container.clientWidth;
         const height = container.clientHeight || 300;
-        const SLOT_SIZE = getTileSize(width);
+        const SLOT_SIZE = getTileSize(width, height - (barRef.current?.offsetHeight ?? 176));
         const SLOT_GAP = Math.round(SLOT_SIZE * GAP);
         const pad = rowPadding(height, SLOT_SIZE);
 
@@ -242,7 +249,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
           slotSize: SLOT_SIZE,
           tilesLayer,
           slotManager,
-          onWordChange: handleWordChange,
+          onWordChange: (word) => latestChange.current(word),
         });
 
         tileManagerRef.current = tileManager;
@@ -259,15 +266,18 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
       initApp();
 
       // Handle resize
+      let barHeight = barRef.current?.offsetHeight;
       const handleResize = () => {
         if (!appRef.current || !containerRef.current) return;
 
         const width = containerRef.current.clientWidth;
-        const SLOT_SIZE = getTileSize(width);
-        const SLOT_GAP = Math.round(SLOT_SIZE * GAP);
         const height = containerRef.current.clientHeight || 300;
+        const SLOT_SIZE = getTileSize(width, height - (barRef.current?.offsetHeight ?? 176));
+        const SLOT_GAP = Math.round(SLOT_SIZE * GAP);
         // Same size: don't disturb a word that's being spelled.
-        if (width === appRef.current.screen.width && height === appRef.current.screen.height) return;
+        if (width === appRef.current.screen.width && height === appRef.current.screen.height
+            && barHeight === barRef.current?.offsetHeight) return;
+        barHeight = barRef.current?.offsetHeight;
 
         appRef.current.renderer.resize(width, height);
 
@@ -285,7 +295,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
           tileManagerRef.current.updateDimensions(SLOT_SIZE);
           const letters = tileManagerRef.current.lettersInOrder();
           tileManagerRef.current.createTiles(letters, slotManagerRef.current.getRackPositions(letters.length));
-          handleWordChange("");
+          latestChange.current("");
         }
       };
 
@@ -293,6 +303,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
       // rack (the practice coach) growing or shrinking.
       const observer = new ResizeObserver(handleResize);
       observer.observe(container);
+      if (barRef.current) observer.observe(barRef.current);
 
       return () => {
         mounted = false;
@@ -340,6 +351,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         if (!tiles) return;
 
         if (e.key === "Enter") {
+          if (!currentWord && target?.closest("button, a")) return;
           // Also stops Enter from pressing whichever button was clicked last.
           e.preventDefault();
           if (e.repeat || disabled || currentWord.length === 0) return;
@@ -373,15 +385,15 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         {/* Fixed bottom bar - always visible */}
         <div
           ref={barRef}
-          className="fixed left-0 right-0 bottom-0 z-50 bg-gradient-to-t from-ink via-ink/95 to-transparent pt-6"
+          className="rack-controls fixed left-0 right-0 bottom-0 z-50 bg-gradient-to-t from-ink via-ink/95 to-transparent pt-6"
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
           {/* Word preview */}
-          <div className="flex items-center justify-center gap-2 h-8 mb-2">
+          <div aria-live="polite" className="flex items-center justify-center gap-2 h-8 mb-2">
             {currentWord.length > 0 ? (
               <>
                 <span
-                  className={`text-2xl font-black tracking-[0.15em] transition-colors ${
+                  className={`text-2xl max-[379px]:text-xl font-black tracking-[0.15em] transition-colors ${
                     isValidWord ? "text-zap" : currentWord.length >= 3 ? "text-rose-400" : "text-white/50"
                   }`}
                 >
@@ -391,12 +403,17 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
                     </span>
                   ))}
                 </span>
+                {!isValidWord && (
+                  <span className="text-white/75 text-xs font-semibold">
+                    {currentWord.length < 3 ? `Add ${3 - currentWord.length} more` : "Not in word list"}
+                  </span>
+                )}
                 {isValidWord && (
                   <span className="chip bg-zap text-ink text-xs animate-pop-in">+{points}</span>
                 )}
               </>
             ) : (
-              <span className="text-white/40 text-sm font-semibold">
+              <span className="text-white/65 text-sm font-semibold">
                 {hasKeyboard ? "Type a word, then press Enter" : "Tap or flick tiles up to spell"}
               </span>
             )}

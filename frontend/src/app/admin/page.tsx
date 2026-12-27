@@ -149,6 +149,37 @@ export default function AdminPage() {
   return <AdminDashboard />;
 }
 
+interface DailyRetention {
+  profiles: number;
+  activated: number;
+  starts: number;
+  finished: number;
+  eligible1: number;
+  returned1: number;
+  eligible7: number;
+  returned7: number;
+}
+
+function Retention({ stats: s }: { stats: DailyRetention }) {
+  const ratio = (count: number, eligible: number) => eligible ? `${count} / ${eligible}` : "Pending";
+  return (
+    <section className="space-y-3">
+      <h2 className="label">Daily challenge retention · last 30 days</h2>
+      <div className="grid grid-cols-2 gap-3">
+        <Tile label="New profiles who tried it" value={ratio(s.activated, s.profiles)} />
+        <Tile label="First runs finished" value={ratio(s.finished, s.starts)} />
+        <Tile label="Day 1 return" value={ratio(s.returned1, s.eligible1)} />
+        <Tile label="Day 7 return" value={ratio(s.returned7, s.eligible7)} />
+      </div>
+      <p className="text-xs text-white/60">
+        A finish means the app reported reaching results within five minutes of time up.
+        Returns count players who started another daily exactly 1 or 7 challenge days after their first.
+        Only completed return days count. Pending means nobody is eligible yet.
+      </p>
+    </section>
+  );
+}
+
 interface DailyStat {
   challenge_date: string;
   players: number;
@@ -164,6 +195,7 @@ function AdminDashboard() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [flags, setFlags] = useState<Flag[]>([]);
   const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const [retention, setRetention] = useState<DailyRetention | null>(null);
   const [dailyStats, setDailyStats] = useState<DailyStat[]>([]);
   const [duels, setDuels] = useState<AdminDuelStats | null>(null);
   const [keys, setKeys] = useState<AiKey[]>([]);
@@ -182,7 +214,7 @@ function AdminDashboard() {
     supabase.functions
       .invoke("ai-keys", { body: { action: "secrets" } })
       .then(({ data }) => setSecrets((data as { secrets?: AiSecret[] } | null)?.secrets ?? null));
-    const [dash, fl, ch, ks, fs, ku, ds, ms, du] = await Promise.all([
+    const [dash, fl, ch, ks, fs, ku, ds, ms, du, retentionResult] = await Promise.all([
       supabase.rpc("admin_dashboard", { days: 30 }),
       supabase.from("feature_flags").select("key, enabled, description, updated_at").order("key"),
       // Letters are hidden from players at the column level; admins read them here.
@@ -196,8 +228,9 @@ function AdminDashboard() {
       supabase.rpc("admin_daily_stats", { days: 14 }),
       supabase.from("ai_models").select("*").order("provider").order("label"),
       supabase.rpc("admin_duel_stats", { days: 30 }),
+      supabase.rpc("admin_daily_retention"),
     ]);
-    const firstError = [dash, fl, ch, ks, fs, ku, ds, ms, du].find((r) => r.error)?.error;
+    const firstError = [dash, fl, ch, ks, fs, ku, ds, ms, du, retentionResult].find((r) => r.error)?.error;
     if (firstError) setError(firstError.message);
     setKeys((ks.data as AiKey[]) ?? []);
     setFeatures((fs.data as AiFeature[]) ?? []);
@@ -212,6 +245,7 @@ function AdminDashboard() {
     setData(dash.data as Dashboard);
     setFlags((fl.data as Flag[]) ?? []);
     setChallenges((ch.data as Challenge[]) ?? []);
+    setRetention(retentionResult.data as DailyRetention | null);
     setDailyStats((ds.data as DailyStat[]) ?? []);
     setDuels(du.data as AdminDuelStats | null);
     setModels((ms.data as AiModel[]) ?? []);
@@ -268,6 +302,8 @@ function AdminDashboard() {
             )}
           </section>
         )}
+
+        {retention && <Retention stats={retention} />}
 
         {/* Daily challenge participation */}
         {dailyStats.length > 0 && (

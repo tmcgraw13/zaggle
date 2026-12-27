@@ -2,56 +2,61 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { FiShuffle } from "react-icons/fi";
+import { inviteCode } from "@/lib/social";
 import PlayerActionPanel from "@/app/room/(game-components)/PlayerActionPanel";
 import { practiceEngine } from "@/app/room/(game-components)/engines";
-import { loadDictionary, type Dictionary } from "@/lib/gameRules";
-import { markPracticed } from "@/lib/practice";
+import { loadDictionary, SHUFFLE_PENALTY, type Dictionary } from "@/lib/gameRules";
+import { markPracticed, PRACTICE_HAND, PRACTICE_LETTERS } from "@/lib/practice";
 import type { Player } from "@/models/player";
-
-// An easy opening hand, then a wildcard among the first new tiles.
-const HAND = "CATSERN".split("");
-const LETTERS = "_LODIPEHMAGSTUR_BEANDLIKOTEWISRAFNE_COTYDALEMPURISH".split("");
 
 type Play = { combo: number; usedWildcard: boolean };
 
-const STEPS: { title: string; body: string; done: (p: Play) => boolean }[] = [
+const STEPS = [
   {
     title: "Spell a word",
-    body: "Tap tiles (or type) to spell CAT, or any word of 3+ letters. Then press Play word.",
-    done: () => true,
+    body: "Tap or type C, A, T. Then press Play word. Any word with 3+ letters works.",
+    action: "word",
   },
   {
-    title: "Your letters change as you play",
-    body: "The letters you use are replaced by the ones under NEXT. The rest stay put. Play a word and watch.",
-    done: () => true,
+    title: "Watch your rack refill",
+    body: "Everyone draws letters in the same order. Play a 3-letter word to get the 3 tiles shown beside Next, from left to right.",
+    action: "word",
   },
   {
     title: "★ is a wildcard",
-    body: "It can be any letter you need, and scores 0. Use the ★ tile in a word.",
-    done: (p) => p.usedWildcard,
+    body: "Use the ★ in a word. It can be any letter and scores zero.",
+    action: "wildcard",
   },
   {
     title: "Build a combo",
-    body: "Play two words within 8 seconds of each other. Keep the chain going for up to 3x points.",
-    done: (p) => p.combo >= 2,
+    body: "Play two words within 8 seconds. Keep going for up to 3× points.",
+    action: "combo",
   },
-];
+  {
+    title: "Try Shuffle",
+    body: `Tap Shuffle to swap 3 tiles for the ones in Next. It’s free here. In timed rounds, look for Free or −${SHUFFLE_PENALTY} points.`,
+    action: "shuffle",
+  },
+] as const;
 
 /** Untimed practice that teaches one thing at a time. Runs entirely on the device. */
 export default function PracticePage() {
   const [dict, setDict] = useState<Dictionary | null | undefined>(undefined);
+  const [invite, setInvite] = useState<string | null>(null);
   const [step, setStep] = useState(0);
   const [usedWildcard, setUsedWildcard] = useState(false);
 
   useEffect(() => {
+    setInvite(inviteCode());
     loadDictionary().then(setDict);
   }, []);
 
   const player: Player = useMemo(
-    () => ({ username: "You", score: 0, hand: HAND, next: LETTERS, word_history: [], words: [], isLeader: false, icon: "dog" }),
+    () => ({ username: "You", score: 0, hand: PRACTICE_HAND, next: PRACTICE_LETTERS, word_history: [], words: [], isLeader: false, icon: "dog" }),
     []
   );
-  const engine = useMemo(() => (dict ? practiceEngine(dict, player, LETTERS) : null), [dict, player]);
+  const engine = useMemo(() => (dict ? practiceEngine(dict, player, PRACTICE_LETTERS) : null), [dict, player]);
 
   const goTo = useCallback((next: number) => {
     setStep(next);
@@ -62,12 +67,20 @@ export default function PracticePage() {
     (play: Play) => {
       const wild = usedWildcard || play.usedWildcard;
       setUsedWildcard(wild);
-      if (!STEPS[step]?.done({ ...play, usedWildcard: wild })) return;
+      const action = STEPS[step]?.action;
+      if (!action || action === "shuffle") return;
+      if (action === "wildcard" && !wild) return;
+      if (action === "combo" && play.combo < 2) return;
       // Already found out what the star does? Skip that lesson.
-      goTo(step + 1 === 2 && wild ? 3 : step + 1);
+      const next = step + 1;
+      goTo(STEPS[next]?.action === "wildcard" && wild ? next + 1 : next);
     },
     [step, usedWildcard, goTo]
   );
+
+  const onShuffle = useCallback(() => {
+    if (STEPS[step]?.action === "shuffle") goTo(step + 1);
+  }, [step, goTo]);
 
   if (dict === undefined) {
     return (
@@ -87,44 +100,49 @@ export default function PracticePage() {
 
   const finished = step >= STEPS.length;
   return (
-    <div className="h-full flex flex-col">
-      <section className="mx-4 mt-1 rounded-2xl border border-grape/50 bg-grape/15 px-4 py-3 sm:mx-auto sm:w-full sm:max-w-md" aria-live="polite">
+    <div className="practice-layout h-full flex flex-col">
+      <section className="practice-coach" aria-live="polite">
         {finished ? (
           <div className="space-y-3 [@media(max-height:620px)]:space-y-2">
             <p>
               <span className="block font-black">You&apos;re ready!</span>
               {/* Short screens need this space for the tiles. */}
               <span className="block text-sm text-white/75 [@media(max-height:620px)]:hidden">
-                Rounds last 60 seconds. Words must be in Zaggle&apos;s English word list (US and UK spellings). Stuck? Shuffle 3 tiles.
+                Rounds last 60 seconds. Words must be in Zaggle&apos;s English word list (US and UK spellings).
               </span>
             </p>
             <div className="flex gap-2">
-              <Link href="/daily" className="btn-zap flex-1 !px-3 !py-2.5 text-sm">Today&apos;s challenge</Link>
+              <Link href={invite ? `/daily?invite=${invite}` : "/daily"} className="btn-zap flex-1 !px-3 !py-2.5 text-sm">Today&apos;s challenge</Link>
               <Link href="/" className="btn-ghost flex-1 !px-3 !py-2.5 text-sm">Home</Link>
             </div>
           </div>
         ) : (
-          <div>
-            {/* The buttons float beside the title so the text can use the full width below them. */}
-            <div className="relative z-10 float-right ml-3 flex items-center gap-3">
-              <Link href="/" onClick={markPracticed} className="py-1.5 text-xs font-bold text-white/60 underline underline-offset-2">
-                Skip
-              </Link>
-              <button type="button" onClick={() => goTo(step + 1)} className="btn-ghost !px-3 !py-1.5 text-xs">
-                Next
-              </button>
+          <>
+            <div className="flex gap-2 justify-between items-center">
+              <p className="text-xs font-bold text-violet-200">Practice · {step + 1}/{STEPS.length}</p>
+              <div className="flex gap-3 items-center">
+                <Link href={invite ? `/daily?invite=${invite}` : "/"} onClick={markPracticed}
+                  className="py-2 text-xs font-bold text-white/80 underline underline-offset-2">Skip</Link>
+                <button type="button" onClick={() => goTo(step + 1)} className="rounded-full px-3 py-2 bg-white/10 text-xs font-bold">
+                  {step === STEPS.length - 1 ? "Finish" : "Next tip"}
+                </button>
+              </div>
             </div>
-            <p key={step}>
-              <span className="block font-black leading-tight animate-fade-up">
-                <span className="text-grape-400">{step + 1}/{STEPS.length}</span> {STEPS[step].title}
+            <p key={step} className="animate-fade-up">
+              <span className="flex items-center gap-2 font-black">
+                {STEPS[step].action === "shuffle" && <FiShuffle aria-hidden />}
+                {STEPS[step].title}
               </span>
-              <span className="block text-sm leading-snug text-white/75">{STEPS[step].body}</span>
+              <span className="block text-sm leading-snug text-violet-100">{STEPS[step].body}</span>
             </p>
-          </div>
+            <div className="flex gap-1 mt-3" aria-hidden>
+              {STEPS.map(({ title }, i) => <span key={title} className={`flex-1 h-1 rounded-full ${i <= step ? "bg-zap" : "bg-white/15"}`} />)}
+            </div>
+          </>
         )}
       </section>
       <div className="flex-1 min-h-0">
-        <PlayerActionPanel player={player} gameCode="practice" startTime="practice" engine={engine} untimed onWord={onWord} />
+        <PlayerActionPanel player={player} gameCode="practice" startTime="practice" engine={engine} untimed onWord={onWord} onShuffle={onShuffle} />
       </div>
     </div>
   );

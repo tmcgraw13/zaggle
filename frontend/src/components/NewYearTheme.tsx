@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useFlags } from "@/lib/flags";
 
@@ -10,15 +10,16 @@ import { useFlags } from "@/lib/flags";
  * Colors are in globals.css under [data-theme="new-year"].
  */
 export default function NewYearTheme() {
-  const on = useFlags().new_years_theme;
+  const { loaded, new_years_theme: on } = useFlags();
   const path = usePathname();
-  useEffect(() => {
-    if (!on) return;
-    document.documentElement.dataset.theme = "new-year";
+  // Apply the palette before the browser paints the matching menu and sky.
+  useLayoutEffect(() => {
+    if (!loaded) return;
+    document.documentElement.dataset.theme = on ? "new-year" : "valley";
     return () => {
       delete document.documentElement.dataset.theme;
     };
-  }, [on]);
+  }, [loaded, on]);
   if (!on) return null;
   // Pages with a round on them keep the sky but nothing that competes with the tiles.
   const playing = ["/room", "/daily", "/practice"].some((p) => path.startsWith(p));
@@ -103,13 +104,13 @@ export function NewYearCountdown() {
   const sign = flags.new_years_theme && flags.new_years_year;
   const countdown = flags.new_years_theme && flags.new_years_countdown;
   const on = ball || sign || countdown;
-  const [now, setNow] = useState<Date | null>(null);
+  // Include the countdown in the first menu layout to avoid shifting the buttons.
+  const [now, setNow] = useState(() => new Date());
   const [preview, setPreview] = useState<"off" | "dropping" | "landed">("off");
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
     if (!on) return;
-    setNow(new Date());
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, [on]);
@@ -131,7 +132,7 @@ export function NewYearCountdown() {
     };
   }, [ball, play]);
 
-  if (!on || !now) return null;
+  if (!on) return null;
   const newYearsDay = now.getMonth() === 0 && now.getDate() === 1;
   const year = newYearsDay ? now.getFullYear() : now.getFullYear() + 1;
   const left = Math.max(0, Math.ceil((new Date(year, 0, 1).getTime() - now.getTime()) / 1000));

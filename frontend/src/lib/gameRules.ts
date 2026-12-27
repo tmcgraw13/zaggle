@@ -7,6 +7,8 @@ import { calculatePoints } from "@/utils/scoring";
 
 export const HAND_SIZE = 7;
 export const COMBO_WINDOW_MS = 8000;
+export const SHUFFLE_PENALTY = 5;
+export const FREE_SHUFFLE_MAX_WORDS = 15;
 export const WILDCARD = "_";
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 

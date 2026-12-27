@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Player } from "@/models/player";
 import { leaveRoom, resetRoom, roomPlay, toLocalTime, type RoomPlayer, type RoomState } from "@/lib/rooms";
 import { useFlags } from "@/lib/flags";
+import { FREE_SHUFFLE_MAX_WORDS, SHUFFLE_PENALTY } from "@/lib/gameRules";
 import PlayersInLobby from "./PlayersInLobby";
 import GameStartButton from "./GameStartButton";
 import GameSharePanel from "./GameSharePanel";
@@ -94,19 +95,23 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
       {(room.status === "lobby" || (playing && !inRound)) && (
         <div className="h-full flex flex-col">
           <div className="flex-1 overflow-y-auto no-scrollbar px-5 pt-4 pb-6">
-            <div className="max-w-sm mx-auto space-y-8">
-              <GameSharePanel gameCode={room.code} />
-              {players.length > 0 && (
-                <PlayersInLobby players={players} isLeader={isHost} currentPlayer={myName} onEditProfile={onEditProfile} />
-              )}
-              <ul className="glass !rounded-2xl p-4 space-y-2 text-sm text-white/60">
-                <li><span className="text-white font-semibold">Tap, drag or type</span> to spell words of 3+ letters.</li>
-                <li><span className="text-white font-semibold">Words must be in Zaggle&apos;s English word list</span>, with US and UK spellings.</li>
-                <li><span className="text-white font-semibold">Letters you use are replaced</span> by the next ones in line.</li>
-                <li><span className="text-white font-semibold">★ is a wildcard</span>: any letter you need.</li>
-                <li><span className="text-white font-semibold">Chain words within 8s</span> for up to 3x points.</li>
-                <li><span className="text-white font-semibold">Fresh letters every round</span>, the same for everyone in the room.</li>
-              </ul>
+            <div className="max-w-sm mx-auto space-y-6">
+              <GameSharePanel gameCode={room.code}>
+                {(invite) => players.length > 0 && (
+                  <PlayersInLobby players={players} onInvite={invite} currentPlayer={myName} onEditProfile={onEditProfile} />
+                )}
+              </GameSharePanel>
+              <details className="glass !rounded-2xl p-4 text-sm">
+                <summary className="font-bold cursor-pointer">How to play a live round</summary>
+                <ul className="mt-3 text-white/75 list-disc pl-4 space-y-2">
+                  <li>Everyone starts with the same seven letters. Score the most points in 60 seconds to win.</li>
+                  <li>Tap, drag or type to spell words of 3+ letters. US and UK spellings are accepted.</li>
+                  <li>The ★ stands for any letter and scores zero.</li>
+                  <li>Play within 8 seconds of your last word for up to 3× points.</li>
+                  <li><b>Next</b> shows the first 3 tiles that will replace the letters you play.</li>
+                  <li><b>Shuffle</b> swaps 3 random tiles for the ones in Next. It costs {SHUFFLE_PENALTY} points unless your rack can make {FREE_SHUFFLE_MAX_WORDS} words or fewer.</li>
+                </ul>
+              </details>
             </div>
           </div>
           <div className="px-5 pt-3 pb-5" style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}>
@@ -135,7 +140,7 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
             startTime={startTime}
             aside={(height) =>
               players.length > 1 && (
-                <div className="absolute left-2 lg:left-[calc(50%-26rem)] top-1/2 -translate-y-1/2 z-40 w-32 max-w-[calc(100%-10.5rem)]">
+                <div className="race-scores absolute left-2 lg:left-[calc(50%-26rem)] top-1/2 -translate-y-1/2 z-40 w-32 max-w-[calc(100%-10.5rem)]">
                   <Leaderboard
                     players={racers}
                     currentPlayer={myName}

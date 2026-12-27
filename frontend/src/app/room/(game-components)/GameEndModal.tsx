@@ -53,16 +53,15 @@ const ConfettiPiece: React.FC<{ delay: number; color: string }> = ({
 
 // Confetti container
 const Confetti: React.FC = () => {
-  const colors = [
-    "#C6F432",
-    "#8B5CF6",
-    "#F472B6",
-    "#FFFFFF",
-    "#FBBF24",
-    "#A78BFA",
-  ];
-
   const pieces = useMemo(() => {
+    const colors = [
+      "#C6F432",
+      "#8B5CF6",
+      "#F472B6",
+      "#FFFFFF",
+      "#FBBF24",
+      "#A78BFA",
+    ];
     return Array.from({ length: 50 }, (_, i) => ({
       id: i,
       delay: Math.random() * 0.5,

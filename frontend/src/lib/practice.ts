@@ -1,3 +1,7 @@
+// Start with CAT available, then deal a wildcard in the first refill.
+export const PRACTICE_HAND = "CATSERN".split("");
+export const PRACTICE_LETTERS = "_LODIPEHMAGSTUR_BEANDLIKOTEWISRAFNE_COTYDALEMPURISH".split("");
+
 /** Whether this device has been through (or skipped) the practice round. */
 const KEY = "zaggle:practiced";
 

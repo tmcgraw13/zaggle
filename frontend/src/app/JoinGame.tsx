@@ -17,17 +17,17 @@ const JoinGame: React.FC = () => {
 
   return (
     <form onSubmit={handleJoinGame} className="flex items-center gap-2">
-      <label htmlFor="room-code" className="text-sm font-bold text-white/60 whitespace-nowrap">Have a code?</label>
+      <label htmlFor="room-code" className="sr-only">Room code</label>
       <input
         id="room-code"
         type="text"
-        placeholder="ABCD"
+        placeholder="Room code"
         value={roomCode}
         onChange={(e) => setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
         maxLength={4}
         autoCapitalize="characters"
         autoComplete="off"
-        className="field flex-1 min-w-0 !py-2.5 !px-2 !text-base text-center tracking-[0.3em] uppercase"
+        className="field flex-1 min-w-0 !py-2.5 !px-2 !text-base text-center tracking-[0.2em] uppercase placeholder:normal-case placeholder:tracking-normal"
       />
       <button
         type="submit"

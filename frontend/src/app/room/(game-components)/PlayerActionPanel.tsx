@@ -3,12 +3,13 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { FiShuffle, FiVolume2, FiVolumeX, FiList, FiX } from "react-icons/fi";
 import Sheet from "@/components/Sheet";
+import NextLetters from "@/components/NextLetters";
 import { roomEngine, type GameEngine } from "./engines";
 import { Player } from "@/models/player";
 import CountdownTimer from "@/components/CountdownTimer";
 import PixiTileRack, { type PixiTileRackRef, type RackBand } from "./PixiTileRack";
 import { calculatePoints, formatPoints } from "@/utils/scoring";
-import { COMBO_WINDOW_MS, difficultyBonus, loadDictionary, predictPlay, type Dictionary } from "@/lib/gameRules";
+import { COMBO_WINDOW_MS, FREE_SHUFFLE_MAX_WORDS, SHUFFLE_PENALTY, difficultyBonus, loadDictionary, predictPlay, type Dictionary } from "@/lib/gameRules";
 import type { PlayResult } from "./engines";
 import { sfx, isMuted, setMuted, warmUpSound } from "@/services/soundService";
 import { buzz } from "@/lib/haptics";
@@ -25,9 +26,6 @@ interface ScorePopup {
   big: boolean;
 }
 
-// Point penalty for manual shuffle
-const SHUFFLE_PENALTY = 5;
-
 // Three 44px buttons, their gaps, and a little air.
 const TOOLS_COLUMN_HEIGHT = 160;
 
@@ -43,6 +41,8 @@ interface PlayerActionPanelProps {
   untimed?: boolean;
   /** Every word that counted, as it's played. `usedWildcard` if a wildcard was in it. */
   onWord?: (play: { combo: number; usedWildcard: boolean }) => void;
+  /** Practice can advance its tip after a successful tap on Shuffle. */
+  onShuffle?: () => void;
   /** Shown between the word slots and the tiles (the live scores); told how many px high that space is. */
   aside?: (height: number) => React.ReactNode;
 }
@@ -55,6 +55,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   timeUpNote = "Tallying scores…",
   untimed = false,
   onWord,
+  onShuffle,
   aside,
 }) => {
   const eng = useMemo(() => engine ?? roomEngine(gameCode), [engine, gameCode]);
@@ -99,6 +100,8 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
     () => (dictionary && current_player.hand?.length ? dictionary.count(current_player.hand) : null),
     [dictionary, current_player.hand]
   );
+
+  const freeShuffle = untimed || (wordCount !== null && wordCount <= FREE_SHUFFLE_MAX_WORDS);
 
   useEffect(() => {
     setMutedState(isMuted());
@@ -374,6 +377,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
       commit(result.player);
       if (result.penalty_applied) setMessage(`-${result.penalty_amount} pts (shuffle)`);
       else showNotice("Free shuffle: 3 new tiles");
+      if (!isAutoShuffling.current) onShuffle?.();
     } catch (err) {
       console.error("Failed to shuffle hand:", err);
       await recover();
@@ -381,7 +385,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
       setIsShuffling(false);
       isAutoShuffling.current = false;
     }
-  }, [commit, eng, isShuffling, isTimeUp, recover, showNotice]);
+  }, [commit, eng, isShuffling, isTimeUp, onShuffle, recover, showNotice]);
 
   // Never leave a player stuck: a hand with no words gets shuffled for them.
   useEffect(() => {
@@ -395,16 +399,16 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
       <div className="h-full flex items-center justify-center overflow-hidden">
         <div className="text-center">
           <div className="w-10 h-10 rounded-full border-4 border-white/10 border-t-zap animate-spin mx-auto mb-4" />
-          <p className="text-white/50 font-semibold">Shuffling the tiles…</p>
+          <p className="text-white/70 font-semibold">Shuffling the tiles…</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="h-full flex flex-col relative">
+    <div className="round-screen h-full flex flex-col relative">
       {/* HUD */}
-      <div className="w-full max-w-xl mx-auto px-4 pt-2">
+      <div className="round-hud w-full max-w-xl mx-auto px-4 pt-2">
         <div className="glass !rounded-[1.75rem] flex items-center gap-3 pl-2 pr-4 py-2">
           {/* Timer */}
           <div className="w-14 h-14 flex-shrink-0">
@@ -439,17 +443,17 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
             ) : error ? (
               <p className="text-xs text-rose-400 truncate">{error}</p>
             ) : (
-              <p className="text-sm font-bold text-white/40">Go!</p>
+              <p className="text-sm font-bold text-white/65">{untimed ? "Practice" : "Find a word"}</p>
             )}
 
             {wordCount !== null && (
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span
                   className={`text-[11px] font-semibold ${
-                    wordCount === 0 ? "text-rose-400 animate-pulse" : "text-white/40"
+                    wordCount === 0 ? "text-rose-400 animate-pulse" : "text-white/65"
                   }`}
                 >
-                  {wordCount === 0 ? "Shuffling…" : wordCount === 1 ? "1 word possible" : `${wordCount}+ words possible`}
+                  {wordCount === 0 ? "Shuffling…" : wordCount === 1 ? "1 word" : `${wordCount} words`}
                 </span>
                 {wordCount > 0 && wordCount <= 15 && (
                   <span className="chip bg-amber-300/15 text-amber-300">+{difficultyBonus(wordCount)} tough</span>
@@ -466,7 +470,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
             >
               {current_player.score ?? 0}
             </p>
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/40 mt-1">pts</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/65 mt-1">pts</p>
           </div>
         </div>
 
@@ -495,29 +499,18 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
             </>
           ) : combo === 1 ? (
             <>
-              <span className="text-[11px] font-semibold text-white/50">Quick, play another!</span>
+              <span className="text-[11px] font-semibold text-white/70">Quick, play another!</span>
               <div className="flex-1 h-1 bg-white/10 rounded-full overflow-hidden">
                 <div className="h-full bg-white/40 rounded-full" style={{ width: `${Math.max(0, comboFraction) * 100}%` }} />
               </div>
             </>
           ) : (
-            <span className="text-[11px] font-semibold text-white/40 truncate">Chain words within 8s for up to 3x</span>
+            <span className="text-[11px] font-semibold text-white/65 truncate">8s combos · up to 3×</span>
           )}
         </div>
           {/* The tiles you'll get next: used letters are replaced from here, in order. */}
           {current_player.next && current_player.next.length > 0 && (
-            <div className="flex items-center gap-1 flex-shrink-0" aria-label={`Next letters: ${current_player.next.slice(0, 3).join(", ").replace(/_/g, "wildcard")}`}>
-              <span className="text-[10px] font-black uppercase tracking-[0.14em] text-white/40 mr-0.5">Next</span>
-              {current_player.next.slice(0, 3).map((l, i) => (
-                <span
-                  key={i}
-                  className={`ztile !rounded-md w-6 h-6 text-xs ${l === "_" ? "ztile-wild" : ""}`}
-                  style={{ opacity: 1 - i * 0.2 }}
-                >
-                  {l === "_" ? "★" : l}
-                </span>
-              ))}
-            </div>
+            <NextLetters letters={current_player.next} />
           )}
         </div>
       </div>
@@ -590,7 +583,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
             {aside?.(band.height)}
             {/* Side tools: shuffle, sound, history. In a row when there's no room for a column. */}
             <div
-              className={`absolute right-3 lg:right-[calc(50%-22rem)] top-1/2 -translate-y-1/2 z-20 flex gap-2 pointer-events-auto ${
+              className={`round-tools absolute right-3 lg:right-[calc(50%-22rem)] top-1/2 -translate-y-1/2 z-20 flex gap-2 pointer-events-auto ${
                 band.height >= TOOLS_COLUMN_HEIGHT ? "flex-col" : "flex-row"
               }`}
             >
@@ -598,13 +591,16 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
                 <button
                   onClick={performShuffle}
                   disabled={isShuffling}
-                  className={`icon-btn w-11 h-11 disabled:opacity-50 ${
-                    wordCount <= 15 ? "!bg-zap/15 !border-zap/50 !text-zap" : ""
+                  className={`icon-btn relative w-11 h-11 disabled:opacity-50 ${
+                    freeShuffle ? "!bg-zap/15 !border-zap/50 !text-zap" : ""
                   }`}
-                  title={wordCount <= 15 ? "Free shuffle!" : `Shuffle costs ${SHUFFLE_PENALTY} points`}
-                  aria-label={wordCount <= 15 ? "Free shuffle" : `Shuffle (-${SHUFFLE_PENALTY}pts)`}
+                  title={freeShuffle ? "Free shuffle!" : `Shuffle costs ${SHUFFLE_PENALTY} points`}
+                  aria-label={freeShuffle ? "Free shuffle" : `Shuffle (-${SHUFFLE_PENALTY}pts)`}
                 >
                   <FiShuffle size={18} className={isShuffling ? "animate-spin" : ""} />
+                  <span aria-hidden className={`absolute -top-1.5 -left-2 rounded-full px-1.5 text-[10px] font-black ${freeShuffle ? "bg-zap text-ink" : "bg-amber-200 text-ink"}`}>
+                    {freeShuffle ? "Free" : `−${SHUFFLE_PENALTY}`}
+                  </span>
                 </button>
               )}
               <button
@@ -639,7 +635,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
         <div className="absolute inset-0 bg-ink/80 backdrop-blur-sm flex items-center justify-center z-30">
           <div className="text-center animate-pop-in">
             <p className="text-5xl font-black mb-2">Time!</p>
-            <p className="text-white/50 font-semibold">{timeUpNote}</p>
+            <p className="text-white/70 font-semibold">{timeUpNote}</p>
           </div>
         </div>
       )}
@@ -660,7 +656,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
           </div>
           <div className="px-6 pb-6 pt-2">
             {history.length === 0 ? (
-              <p className="text-white/40 text-center py-10 font-semibold">No words yet. Get spelling!</p>
+              <p className="text-white/65 text-center py-10 font-semibold">No words yet. Get spelling!</p>
             ) : (
               <div className="space-y-2">
                 {history.map(({ word, points }, index) => (

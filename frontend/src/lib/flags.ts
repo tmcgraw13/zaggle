@@ -1,56 +1,73 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { getSupabase, supabaseConfigured } from "./supabase";
 
 /**
  * Feature flags players can see (live_games, daily_reminders, nudges, ...).
- * Admins flip them in the dashboard. Until they load, or if they can't be
- * loaded, every flag is off, so nothing flashes on and then off.
+ * Admins flip them in the dashboard. A single snapshot keeps the background,
+ * menu and countdown in sync, even when a player changes accounts.
  */
-const DEFAULTS: Record<string, boolean> = { live_games: false, daily_reminders: false, nudges: false, character_store: false, online_count: false, wins_and_streaks: false, streak_reminders: false, avatar_requests: false, friend_search: false, practice_round: false, badges: false, new_years_theme: false, new_years_ball: false, new_years_year: false, new_years_countdown: false, new_years_greeting: false, duel_stats: false };
+const DEFAULTS: Record<string, boolean> = { live_games: false, daily_reminders: false, nudges: false, character_store: false, online_count: false, wins_and_streaks: false, streak_reminders: false, avatar_requests: false, friend_search: false, practice_round: false, badges: false, new_years_theme: false, new_years_ball: false, new_years_year: false, new_years_countdown: false, new_years_greeting: false, duel_stats: false, daily_friends: false };
 
-/** Only signed-in players can read flags, so what was loaded belongs to one user (or to nobody). */
+/** Never reuse signed-in switches for a visitor or another player. */
 interface Loaded {
   user: string | null;
   flags: Record<string, boolean>;
 }
 
-let cache: Loaded | null = null;
-let inflight: { user: string | null; promise: Promise<Loaded> } | null = null;
+type Flags = Record<string, boolean> & { loaded: boolean };
+const FlagsContext = createContext<Flags>({ ...DEFAULTS, loaded: false });
 
-async function fetchFlags(user: string | null): Promise<Loaded> {
-  const previous = cache?.user === user ? cache : { user, flags: DEFAULTS };
-  if (!user || !supabaseConfigured()) return previous;
-  const { data, error } = await getSupabase().from("feature_flags").select("key, enabled");
-  if (error || !data) return previous;
-  cache = { user, flags: { ...DEFAULTS, ...Object.fromEntries(data.map((f) => [f.key, f.enabled])) } };
-  return cache;
+export function useFlags(): Flags {
+  return useContext(FlagsContext);
 }
 
-export function useFlags(): Record<string, boolean> & { loaded: boolean } {
+export function FlagsProvider({ children }: { children: ReactNode }) {
   const { status, session } = useAuth();
   const user = session?.user.id ?? null;
-  const [state, setState] = useState<Loaded | null>(cache);
+  // As soon as a saved session is available, load flags alongside the profile.
+  const waitingForSession = status === "loading" && !user;
+  const path = usePathname();
+  const [state, setState] = useState<Loaded | null>(null);
+
   useEffect(() => {
-    if (status === "loading") return;
+    if (waitingForSession || !supabaseConfigured()) return;
     let stale = false;
-    // One fetch shared by every component; runs again when someone signs in.
-    if (inflight?.user !== user) {
-      const request = { user, promise: fetchFlags(user) };
-      inflight = request;
-      request.promise.finally(() => {
-        if (inflight === request) inflight = null;
-      });
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    // Recheck on navigation without hiding the current player's UI.
+    async function refresh() {
+      try {
+        const query = user
+          ? getSupabase().from("feature_flags").select("key, enabled")
+          : getSupabase().rpc("title_screen_modes");
+        const { data, error } = await query.abortSignal(controller.signal);
+        if (error) throw error;
+        const flags = Object.fromEntries((data ?? []).map((f: { key: string; enabled: boolean }) => [f.key, f.enabled]));
+        if (!stale) setState({ user, flags });
+      } catch {
+        // A failed initial request must still let the player reach the menu.
+        if (!stale) setState((prev) => prev?.user === user ? prev : { user, flags: DEFAULTS });
+      } finally {
+        window.clearTimeout(timeout);
+      }
     }
-    inflight!.promise.then((next) => {
-      if (!stale) setState(next);
-    });
+    void refresh();
     return () => {
       stale = true;
+      window.clearTimeout(timeout);
+      controller.abort();
     };
-  }, [status, user]);
-  const current = state?.user === user ? state : null;
-  return { ...DEFAULTS, ...(current?.flags ?? {}), loaded: current !== null };
+  }, [waitingForSession, user, path]);
+
+  const current = !waitingForSession && state?.user === user ? state : null;
+  const value = useMemo(() => ({
+    ...DEFAULTS,
+    ...current?.flags,
+    loaded: current !== null || !supabaseConfigured(),
+  }), [current]);
+  return createElement(FlagsContext.Provider, { value }, children);
 }

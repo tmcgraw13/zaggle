@@ -7,13 +7,14 @@ import { FiEdit2 } from "react-icons/fi";
 
 interface PlayersInLobbyProps {
   players: Player[];
-  isLeader: boolean;
+  onInvite: () => void;
   currentPlayer?: string;
   onEditProfile?: () => void;
 }
 
 const PlayersInLobby: React.FC<PlayersInLobbyProps> = ({
   players,
+  onInvite,
   currentPlayer,
   onEditProfile,
 }) => {
@@ -32,20 +33,20 @@ const PlayersInLobby: React.FC<PlayersInLobbyProps> = ({
             <Card
               key={player.username}
               {...(isMe && onEditProfile ? { onClick: onEditProfile, type: "button" as const } : {})}
-              className={`relative glass !rounded-2xl p-3 flex flex-col items-center gap-1.5 animate-pop-in ${
+              className={`relative glass !rounded-2xl px-1.5 py-3 min-w-0 flex flex-col items-center gap-1.5 animate-pop-in ${
                 isMe ? "ring-2 ring-zap/60" : ""
               } ${isMe && onEditProfile ? "active:scale-95 transition" : ""}`}
             >
               <div className="w-12 h-12">
                 <PlayerIcon icon={player.icon} />
               </div>
-              <span className="flex max-w-full items-center text-sm font-bold">
+              <span className="flex max-w-full flex-wrap justify-center gap-y-1 items-center text-sm font-bold">
                 <span className="truncate">{player.username}</span>
                 {showBadges && <Badges badges={player.badges} />}
               </span>
-              <div className="flex gap-1 h-4">
-                {player.isLeader && <span className="chip bg-grape/25 text-grape-400">Host</span>}
-                {isMe && <span className="chip bg-zap/15 text-zap">You</span>}
+              <div className="flex gap-1 flex-wrap justify-center">
+                {player.isLeader && <span className="chip !px-1 bg-grape/25 text-grape-400">Host</span>}
+                {isMe && <span className="chip !px-1 bg-zap/15 text-zap">You</span>}
               </div>
               {isMe && onEditProfile && (
                 <span className="absolute top-2 right-2 text-white/40">
@@ -56,10 +57,11 @@ const PlayersInLobby: React.FC<PlayersInLobbyProps> = ({
           );
         })}
         {players.length < 3 && (
-          <div className="rounded-2xl border-2 border-dashed border-white/10 p-3 flex flex-col items-center justify-center gap-1 text-white/30 min-h-[116px]">
+          <button type="button" onClick={onInvite}
+            className="rounded-2xl border-2 border-dashed border-violet-300/40 hover:bg-grape/20 p-2 flex flex-col items-center justify-center gap-1 text-violet-200 min-h-[116px]">
             <span className="text-2xl leading-none">+</span>
             <span className="text-[11px] font-semibold">Invite a friend</span>
-          </div>
+          </button>
         )}
       </div>
     </div>

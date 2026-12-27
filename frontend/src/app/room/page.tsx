@@ -15,7 +15,7 @@ import { useFlags } from "@/lib/flags";
 export default function RoomPage() {
   const { status } = useAuth();
   const flags = useFlags();
-  // Flags can only be read once signed in; until then the room asks them to sign in.
+  // A room link can arrive before sign-in. Verify availability again when signed in.
   if (status === "ready") {
     if (!flags.loaded) return <Loading />;
     if (!flags.live_games) return <LiveGamesOff />;

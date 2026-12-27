@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { FiAward, FiShare2, FiUsers, FiZap } from "react-icons/fi";
+import { FiAward, FiBookOpen, FiClock, FiUsers, FiZap } from "react-icons/fi";
 import SignIn from "@/components/auth/SignIn";
 import { useAuth } from "@/components/auth/AuthProvider";
 import LeaderList from "@/components/social/LeaderList";
+import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import PlayerActionPanel from "@/app/room/(game-components)/PlayerActionPanel";
 import { dailyEngine } from "@/app/room/(game-components)/engines";
 import {
+  inviteCode,
   dailyPlay,
   dailyStatus,
   formatCountdown,
@@ -27,6 +29,8 @@ import NudgeButton from "@/components/social/NudgeButton";
 import { hasPracticed, markPracticed } from "@/lib/practice";
 import { enablePush, pushState, type PushState } from "@/lib/push";
 
+import { InviteBanner, Rivalries, ShareDaily, useDailyFriends } from "./DailyFriends";
+
 type Phase = "loading" | "intro" | "playing" | "done";
 
 /**
@@ -44,9 +48,15 @@ export default function DailyPage() {
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
+  const flags = useFlags();
+  const [invite, setInvite] = useState<string | null>(null);
+  useEffect(() => setInvite(inviteCode()), []);
+  const social = useDailyFriends(status === "ready" && flags.daily_friends && phase !== "playing", invite, daily?.day, phase === "done");
+
   const refresh = useCallback(async () => {
     try {
       const [s, f] = await Promise.all([dailyStatus(), leaderboard("friends_today")]);
+      setError(null);
       setDaily(s);
       setFriendsToday(f);
       return s;
@@ -63,6 +73,29 @@ export default function DailyPage() {
       setPhase(s.played && !s.in_progress ? "done" : "intro");
     });
   }, [status, refresh]);
+
+  useEffect(() => {
+    if (status !== "ready" || phase !== "done") return;
+    let stale = false;
+    const check = async () => {
+      if (document.hidden || stale) return;
+      const s = await refresh();
+      if (!stale && s && (!s.played || s.in_progress)) setPhase("intro");
+    };
+    document.addEventListener("visibilitychange", check);
+    const timer = setTimeout(check, nextDropAt().getTime() - Date.now() + 1000);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [phase, status, refresh]);
+
+  // Reset the results scroll position when switching between challenge phases.
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    top.current?.scrollIntoView({ block: "start" });
+  }, [phase]);
 
   const begin = async () => {
     setStarting(true);
@@ -92,17 +125,27 @@ export default function DailyPage() {
     setTimeout(async () => {
       const s = await refresh();
       if (s?.score != null) logEvent("game_finished", { mode: "daily", score: s.score });
-      setPhase("done");
+      setPhase(s && !s.played ? "intro" : "done");
     }, 1200);
   }, [refresh]);
 
   if (status !== "ready") {
     return (
-      <div className="max-w-sm mx-auto px-5 py-10">
+      <div className="max-w-md mx-auto px-4 py-8">
         {status === "loading" ? (
           <div className="mx-auto w-8 h-8 rounded-full border-4 border-white/10 border-t-zap animate-spin" />
         ) : (
-          <SignIn subtitle="Sign in to play today's challenge." />
+          <>
+            <Header title={invite ? "You’ve been challenged!" : "Ready to play?"} sub="One free run a day. Same letters for everyone." />
+            <div className="glass p-5 mt-6">
+              <SignIn subtitle="Your account saves your score, rank and streak." />
+            </div>
+            {flags.practice_round && status === "signed-out" && (
+              <Link href={invite ? `/practice?invite=${invite}` : "/practice"} className="practice-link !mt-4">
+                <FiBookOpen /> Practice without signing in
+              </Link>
+            )}
+          </>
         )}
       </div>
     );
@@ -116,7 +159,13 @@ export default function DailyPage() {
     return (
       <div className="h-full flex items-center justify-center">
         {error ? (
-          <p className="text-rose-400 text-sm px-6 text-center">{error}</p>
+          <div className="px-6 text-center space-y-4">
+            <p role="alert" className="text-rose-300 text-sm">{error}</p>
+            <button className="btn-ghost" onClick={async () => {
+              const result = await refresh();
+              if (result) setPhase(result.played && !result.in_progress ? "done" : "intro");
+            }}>Try again</button>
+          </div>
         ) : (
           <div className="w-8 h-8 rounded-full border-4 border-white/10 border-t-zap animate-spin" />
         )}
@@ -125,13 +174,15 @@ export default function DailyPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto px-4 pb-16 pt-4 space-y-6">
+    <div ref={top} className="max-w-md mx-auto px-4 pb-16 pt-5 space-y-5">
+      {social.data?.invitation && <InviteBanner data={social.data} refresh={() => { social.reload(); refresh(); }} />}
+      {social.failed && <button className="btn-ghost w-full" onClick={social.reload}>Retry friend comparison</button>}
       {phase === "done" ? (
-        <Results daily={daily} friends={friendsToday} />
+        <Results social={social} daily={daily} friends={friendsToday} />
       ) : !daily.available ? (
         <NotReady />
       ) : (
-        <Intro daily={daily} friends={friendsToday} onStart={begin} starting={starting} />
+        <Intro social={social} invite={invite} daily={daily} friends={friendsToday} onStart={begin} starting={starting} />
       )}
       {error && <p className="text-rose-400 text-sm text-center">{error}</p>}
     </div>
@@ -198,7 +249,7 @@ function Header({ title, sub }: { title: string; sub: string }) {
         <FiZap size={12} /> DAILY CHALLENGE
       </p>
       <h1 className="text-3xl font-black mt-3">{title}</h1>
-      <p className="text-white/50 text-sm mt-1">{sub}</p>
+      <p className="text-white/75 text-sm mt-1">{sub}</p>
     </header>
   );
 }
@@ -261,6 +312,8 @@ function NotReady() {
 }
 
 function Intro({
+  social,
+  invite,
   daily,
   friends,
   onStart,
@@ -268,6 +321,8 @@ function Intro({
 }: {
   daily: DailyStatus;
   friends: LeaderRow[];
+  social: ReturnType<typeof useDailyFriends>;
+  invite: string | null;
   onStart: () => void;
   starting: boolean;
 }) {
@@ -281,47 +336,34 @@ function Intro({
   return (
     <>
       <Header
-        title={daily.in_progress ? "You're mid-run!" : "Today's letters are in"}
-        sub={
-          daily.players > 0
-            ? `${daily.players} ${daily.players === 1 ? "player has" : "players have"} played today`
-            : "Be the first to set a score today"
-        }
+        title={daily.in_progress ? "Your clock is running" : "Today’s letters are in"}
+        sub={daily.players > 0
+          ? `${daily.players} ${daily.players === 1 ? "player has" : "players have"} played today`
+          : "Be the first to set a score today"}
       />
-
-      <div className="glass !rounded-3xl p-5 space-y-3">
-        <Rule n="1" text="One 60-second run. Same letters for everyone." />
-        <Rule n="2" text="Letters you use are replaced by the next ones in line." />
-        <Rule n="★" wild text="The star tile is a wildcard: any letter you need." />
-        <Rule n="3" text="Chain words within 8 seconds for up to 3x." />
-        {daily.streak > 0 &&
-          (flags.wins_and_streaks ? (
-            <StreakStatus daily={daily} />
-          ) : (
-            <p className="text-sm text-orange-300 font-bold pt-1">🔥 {daily.streak}-day streak. Keep it going!</p>
-          ))}
-      </div>
-
-      {suggestPractice ? (
-        <div className="space-y-3">
-          <p className="text-center text-sm font-semibold text-white/70">First time? You only get one run a day, so warm up first.</p>
-          <Link href="/practice" className="btn-zap w-full text-xl py-5">Try a practice round</Link>
-          <button
-            onClick={() => {
-              markPracticed();
-              onStart();
-            }}
-            disabled={starting}
-            className="btn-ghost w-full"
-          >
-            {starting ? "Dealing…" : "Skip, start my run"}
-          </button>
-        </div>
-      ) : (
-        <button onClick={onStart} disabled={starting} className="btn-zap w-full text-xl py-5">
-          {starting ? "Dealing…" : daily.in_progress ? "Back to my run" : "Start my run"}
+      <section className="glass p-5 space-y-4">
+        {!daily.in_progress && (
+          <div className="space-y-3">
+            <Rule n={<FiClock />} text="One 60-second run. Everyone gets the same letters." />
+            <Rule n="A" text="Spell words of 3+ letters. Used tiles refill as you play." />
+            <Rule n="★" wild text="Use a star for any letter. It scores zero." />
+            <Rule n={<FiZap />} text="Play again within 8 seconds to earn up to 3× points." />
+          </div>
+        )}
+        {daily.streak > 0 && (flags.wins_and_streaks ? <StreakStatus daily={daily} /> :
+          <p className="text-sm text-orange-300 font-bold">🔥 {daily.streak}-day streak</p>)}
+        <button onClick={() => { if (suggestPractice) markPracticed(); onStart(); }} disabled={starting}
+          className="btn-zap w-full text-lg">
+          {starting ? "Dealing…" : daily.in_progress ? "Resume my run" : "Start my 60 seconds"}
         </button>
-      )}
+        {flags.practice_round && !daily.in_progress && (
+          <Link href={invite ? `/practice?invite=${invite}` : "/practice"} className="practice-link">
+            <FiBookOpen /> {suggestPractice ? "First time? Try practice first" : "Warm up in practice"}
+          </Link>
+        )}
+      </section>
+
+      {social.data && <Rivalries data={social.data} daily={daily} reload={social.reload} />}
 
       {friends.length > 1 ? (
         <section className="space-y-2">
@@ -339,90 +381,76 @@ function Intro({
   );
 }
 
-function Rule({ n, text, wild }: { n: string; text: string; wild?: boolean }) {
+function Rule({ n, text, wild }: { n: React.ReactNode; text: string; wild?: boolean }) {
   return (
     <div className="flex items-center gap-3">
       <span
         className={`w-7 h-7 flex-shrink-0 flex items-center justify-center text-sm font-black ${wild ? "rounded-lg bg-grape" : "rounded-full bg-white/10"}`}
       >{n}</span>
-      <span className="text-white/80 font-semibold">{text}</span>
+      <span className="text-white/85 text-[15px] leading-snug font-medium">{text}</span>
     </div>
   );
 }
 
-function Results({ daily, friends }: { daily: DailyStatus; friends: LeaderRow[] }) {
-  const me = friends.find((f) => f.is_me);
-  const playedFriends = friends.filter((f) => f.played_today);
-  const beat = me ? playedFriends.filter((f) => !f.is_me && f.score < me.score).length : 0;
+function Results({ daily, friends, social }: { daily: DailyStatus; friends: LeaderRow[]; social: ReturnType<typeof useDailyFriends> }) {
+  const { profile } = useAuth();
   const nudge = useNudge();
-  const fancyStreaks = useFlags().wins_and_streaks;
+  const flags = useFlags();
+  const fancyStreaks = flags.wins_and_streaks;
+  const showInvite = flags.daily_friends && !social.failed;
   const tier = streakTier(daily.streak);
-
-  const share = async () => {
-    const origin = process.env.NEXT_PUBLIC_SHARE_ORIGIN || window.location.origin;
-    const text = `I scored ${daily.score} on today's Zaggle${daily.best_word ? ` (best word: ${daily.best_word})` : ""}. Can you beat it?`;
-    try {
-      if (navigator.share) await navigator.share({ title: "Zaggle", text, url: origin });
-      else await navigator.clipboard.writeText(`${text} ${origin}`);
-    } catch {
-      /* dismissed */
-    }
-  };
 
   return (
     <>
-      <Header title="Today's run" sub={`Next letters in`} />
-      <p className="text-center -mt-4 text-white/60 font-bold">
-        <NextDrop />
-      </p>
-
-      <div className="glass !rounded-3xl p-6 text-center">
-        <p className="text-6xl font-black tabular-nums text-zap">{daily.score ?? 0}</p>
-        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/40 mt-1">points</p>
-        <div className="grid grid-cols-3 gap-2 mt-5">
+      <header className="flex items-center justify-between gap-1">
+        <h1 className="text-xl font-black">Daily results</h1>
+        <p className="text-white/75 text-sm flex items-center gap-1.5">
+          <FiClock /> Next in <b className="text-white"><NextDrop /></b>
+        </p>
+      </header>
+      <section className="daily-score glass p-4 text-center">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex gap-3 items-center">
+            <div className="w-14 h-14 max-[359px]:hidden">
+              <PlayerIcon icon={profile?.icon} />
+            </div>
+            <div className="text-left">
+              <p className="text-5xl font-black tabular-nums text-zap">{daily.score ?? 0}</p>
+              <p className="label !mb-0">points</p>
+            </div>
+          </div>
+          {daily.best_word && (
+            <div className="min-w-0">
+              <p className="label">Best word</p>
+              <div className="flex justify-center gap-0.5">
+                {daily.best_word.toUpperCase().split("").map((c, i) =>
+                  <span key={i} className="ztile !rounded-md w-5 h-6 min-[380px]:w-6 min-[380px]:h-7">{c}</span>)}
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="grid grid-cols-3 mt-4 border-y border-white/10 divide-x divide-white/10">
           <Stat value={daily.rank ? `#${daily.rank}` : "–"} label={`of ${daily.players}`} />
           <Stat value={daily.words.length} label="words" />
-          <Stat
-            value={
-              daily.streak === 0 ? "–" : fancyStreaks ? <StreakFlame days={daily.streak} /> : `🔥${daily.streak}`
-            }
-            label="streak"
-          />
+          <Stat value={daily.streak && fancyStreaks ? <StreakFlame days={daily.streak} /> : daily.streak} label="day streak" />
         </div>
         {fancyStreaks && daily.best_streak > 1 && (
-          <p className="text-sm text-white/50 mt-4">
-            {tier.name && <span className="font-black text-orange-300">{tier.name}! </span>}
-            {daily.streak >= daily.best_streak ? (
-              "This is your best streak yet."
-            ) : (
-              <>
-                Best streak <span className="font-black text-white">{daily.best_streak} days</span>
-              </>
-            )}
+          <p className="text-sm text-white/75 mt-3">
+            {tier.name && <span className="font-black text-orange-300">{tier.name} · </span>}
+            {daily.streak >= daily.best_streak ? "You’re on your best streak!" : `Best streak · ${daily.best_streak} days`}
           </p>
         )}
-        {daily.best_word && (
-          <p className="text-sm text-white/50 mt-4">
-            Best word <span className="font-black text-white tracking-wider">{daily.best_word.toUpperCase()}</span>
-          </p>
-        )}
-      </div>
+      </section>
+
+      {showInvite && (social.data?.code
+        ? <ShareDaily daily={daily} code={social.data.code} />
+        : <button className="btn-zap w-full" disabled>Preparing challenge…</button>)}
+      {social.data && <Rivalries data={social.data} daily={daily} reload={social.reload} />}
 
       <section className="space-y-2">
         <h2 className="label">You vs friends today</h2>
         {friends.length > 1 ? (
-          <>
-            {playedFriends.length > 1 && (
-              <p className="text-sm text-white/60 -mt-1 mb-1">
-                {beat === playedFriends.length - 1
-                  ? "You're on top. For now."
-                  : beat > 0
-                  ? `You beat ${beat} ${beat === 1 ? "friend" : "friends"} so far.`
-                  : "Your friends are ahead today. Get them tomorrow!"}
-              </p>
-            )}
-            <LeaderList rows={friends} pendingLabel="not played yet" pendingAction={nudge} />
-          </>
+          <LeaderList rows={friends} pendingLabel="not played yet" pendingAction={nudge} />
         ) : (
           <Link href="/friends" className="btn-grape w-full">
             <FiUsers size={16} /> Add friends to compare scores
@@ -432,18 +460,16 @@ function Results({ daily, friends }: { daily: DailyStatus; friends: LeaderRow[] 
 
       <ReminderOptIn />
 
-      <div className="grid grid-cols-2 gap-2">
-        <Link href="/leaderboard" className="btn-ghost">
+      <div className={showInvite ? "grid" : "grid grid-cols-2 gap-2"}>
+        <Link href="/leaderboard" className="btn-ghost !px-2">
           <FiAward size={16} /> Leaderboards
         </Link>
-        <button onClick={share} className="btn-ghost">
-          <FiShare2 size={16} /> Share
-        </button>
+        {!showInvite && <ShareDaily daily={daily} />}
       </div>
 
       {daily.words.length > 0 && (
         <details className="text-sm">
-          <summary className="text-white/40 font-semibold cursor-pointer">Your words</summary>
+          <summary className="text-white/80 font-semibold cursor-pointer py-2">Your words and points</summary>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {daily.words.map((w, i) => (
               <span key={i} className="chip bg-white/[0.06] text-white/80">
@@ -459,9 +485,9 @@ function Results({ daily, friends }: { daily: DailyStatus; friends: LeaderRow[] 
 
 function Stat({ value, label }: { value: React.ReactNode; label: string }) {
   return (
-    <div className="rounded-2xl bg-white/[0.04] py-3">
+    <div className="py-2">
       <p className="text-xl font-black tabular-nums">{value}</p>
-      <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/40">{label}</p>
+      <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/70">{label}</p>
     </div>
   );
 }

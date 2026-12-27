@@ -34,7 +34,7 @@ export default function LeaderList({
 }) {
   // The player whose report / block sheet is open.
   const [selected, setSelected] = useState<LeaderRow | null>(null);
-  if (rows.length === 0) return <p className="text-white/40 text-center py-10 font-semibold">{empty}</p>;
+  if (rows.length === 0) return <p className="text-white/65 text-center py-10 font-semibold">{empty}</p>;
 
   return (
     <>
@@ -50,11 +50,11 @@ export default function LeaderList({
           <li key={r.user_id}>
             {gap && <div className="text-center text-white/25 text-xs font-bold py-1">• • •</div>}
             <div
-              className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 border ${
+              className={`flex items-center gap-2 rounded-2xl px-3 max-[380px]:gap-1 max-[380px]:px-2 py-2.5 border ${
                 r.is_me ? "bg-zap/10 border-zap/40" : "bg-white/[0.04] border-white/[0.06]"
-              } ${pending && !pendingAction ? "opacity-60" : ""}`}
+              } ${pending && !pendingAction ? "opacity-85" : ""}`}
             >
-              <span className="w-7 text-center font-black tabular-nums text-white/60">
+              <span className="w-6 text-center font-black tabular-nums text-white/60">
                 {pending ? "–" : r.rank <= 3 ? MEDALS[r.rank - 1] : r.rank}
               </span>
               <span className="w-9 h-9 flex-shrink-0">
@@ -68,22 +68,22 @@ export default function LeaderList({
                 onClick={reportable ? () => setSelected(r) : undefined}
                 onKeyDown={reportable ? (e) => e.key === "Enter" && setSelected(r) : undefined}
               >
-                <span className="block font-bold truncate">
+                <span className="block font-bold break-words leading-tight">
                   {r.display_name}
                   {r.is_me && <span className="text-zap text-xs font-black ml-1.5">YOU</span>}
                 </span>
-                <span className="block text-xs text-white/40 truncate">
+                <span className="block text-xs text-white/65 truncate">
                   {sub ?? (r.username ? `@${r.username}` : "")}
                 </span>
               </span>
               <BadgeButtons badges={r.badges} name={r.display_name} isMe={r.is_me} />
-              <span className="text-right">
+              <span className="text-right max-w-24">
                 {pending ? (
-                  (!r.is_me && pendingAction?.(r)) || <span className="text-xs font-semibold text-white/40">{pendingLabel}</span>
+                  (!r.is_me && pendingAction?.(r)) || <span className="text-xs font-semibold text-white/65">{pendingLabel}</span>
                 ) : (
                   <>
                     <span className="block text-lg font-black tabular-nums leading-none">{r.score}</span>
-                    <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/35">{unit}</span>
+                    <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-white/65">{unit}</span>
                   </>
                 )}
               </span>

@@ -65,13 +65,13 @@ body {
   }
 
   .field {
-    @apply w-full px-4 py-3.5 bg-white/[0.04] border border-white/10 rounded-2xl text-white
-           placeholder-white/30 font-display font-semibold text-lg
+    @apply w-full px-4 py-3.5 bg-black/15 border border-white/20 rounded-2xl text-white
+           placeholder-white/50 font-display font-semibold text-lg
            focus:outline-none focus:border-zap/70 focus:ring-4 focus:ring-zap/10 transition;
   }
 
   .label {
-    @apply block text-[11px] font-bold uppercase tracking-[0.18em] text-white/40 mb-2;
+    @apply block text-[11px] font-bold uppercase tracking-[0.18em] text-white/65 mb-2;
   }
 
   .chip {
@@ -81,29 +81,14 @@ body {
 
   /* CSS word tile (matches the in-game Pixi tiles) */
   .ztile {
-    @apply relative inline-flex items-center justify-center bg-white text-ink font-display font-black rounded-xl;
-    box-shadow: 0 5px 0 0 #C9C9DA, 0 12px 24px -8px rgba(0, 0, 0, 0.6);
+    @apply relative inline-flex items-center justify-center bg-[#fff6e4] text-[#24173e] font-display font-black rounded-xl;
+    box-shadow: 0 4px 0 0 #e6af69, 0 12px 24px -8px rgba(0, 0, 0, 0.6);
   }
   .ztile-wild { @apply bg-grape text-white; box-shadow: 0 3px 0 0 #5B33C4; }
   .ztile-points {
     @apply absolute bottom-0.5 right-1 text-[0.32em] font-bold text-ink/40 leading-none;
   }
-  /* 80s synthwave logo tile: sunset gradient, scanlines, cyan offset + neon glow */
-  .ztile-retro {
-    position: relative; display: inline-flex; align-items: center; justify-content: center;
-    font-family: var(--font-display); font-weight: 900; font-style: italic; color: #fff;
-    background: linear-gradient(180deg, #FFE66D 0%, #FF9F45 35%, #FF4F9A 68%, #8B5CF6 100%);
-    box-shadow: 4px 4px 0 0 #22D3EE, 0 0 18px rgba(255, 79, 154, .55);
-    text-shadow: 2px 2px 0 #2A0A3D;
-    overflow: hidden;
-  }
-  .ztile-retro::after {
-    content: ""; position: absolute; left: 0; right: 0; top: 58%; bottom: 0; pointer-events: none;
-    background: repeating-linear-gradient(180deg, transparent 0 3px, rgba(11, 11, 18, .32) 3px 5px);
-  }
-  .ztile-retro > :not(.ztile-points) { position: relative; z-index: 1; }
-  .ztile-retro > .ztile-points { z-index: 1; color: #fff; font-style: normal; text-shadow: 1px 1px 0 #2A0A3D; }
-  .ztile-retro-sm { box-shadow: 2px 2px 0 0 #22D3EE, 0 0 8px rgba(255, 79, 154, .45); text-shadow: 1px 1px 0 #2A0A3D; }
+
 }
 
 /* Logo tiles drop in one by one */
@@ -166,9 +151,6 @@ body {
   box-shadow: 0 4px 0 0 #a87708, 0 10px 30px -10px rgba(255, 201, 60, 0.6);
 }
 [data-theme="new-year"] .btn-zap:active { box-shadow: 0 1px 0 0 #a87708; }
-[data-theme="new-year"] .ztile-retro {
-  background: linear-gradient(180deg, #fff3c4 0%, #ffd34d 40%, #e09a12 75%, #8a5a00 100%);
-}
 /* Keeps text readable where the skyline's windows would show through */
 [data-theme="new-year"] .ny-solid, [data-theme="new-year"] .glass { background-color: rgba(15, 17, 44, 0.92); }
 .ny-stars {
@@ -416,4 +398,113 @@ body {
 }
 .animate-jackpot {
   animation: jackpot 1.2s ease-out forwards;
+}
+
+/* Keep navigation outside the scrolling play area. */
+.shell-nav {
+  background: #131127;
+  box-shadow: 0 1px 0 #ffffff14;
+}
+.play-space::before {
+  content: "";
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#10102db3, #100e26f2), url(/valley.png) center / 100% 100%;
+  image-rendering: pixelated;
+}
+@media (max-aspect-ratio: 4/5) {
+  .play-space::before {
+    background-image: linear-gradient(#10102db3, #100e26f2), url(/valley-mobile.png);
+  }
+}
+/* Keep the valley hidden while a saved session's theme is still unknown. */
+:root:not([data-theme="valley"]) .play-space::before { display: none; }
+.nav-destination[aria-current] { background: #45376a; border-color: #ad98f8; }
+@media (min-width: 640px) {
+  .nav-destination.icon-btn { display: inline-flex; width: auto; padding-inline: 16px; gap: 8px; font-weight: 600; font-size: 14px; }
+}
+:where(a, button, summary):focus-visible { outline: 3px solid #ffdc88; outline-offset: 3px; }
+@media (hover: hover) {
+  .btn:not(:disabled):hover, .btn-zap:not(:disabled):hover, .btn-grape:not(:disabled):hover,
+  .btn-ghost:not(:disabled):hover { filter: brightness(1.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: .01ms !important;
+  }
+}
+.daily-score {
+  background: linear-gradient(120deg, #393166e8, #221d4bec);
+  border-color: #71609e;
+  box-shadow: inset 0 1px 0 #ffffff14, 0 5px 0 #100e25;
+}
+.daily-score [role="img"] { font-size: 1.05rem; }
+.daily-score img { image-rendering: pixelated; }
+.practice-coach {
+  width: min(34rem, calc(100% - 2rem));
+  margin: 12px auto 0;
+  border-radius: 20px;
+  border: 1px solid #7660ad;
+  background: linear-gradient(115deg, #352861, #282046);
+  padding: 8px 16px 14px;
+}
+@media (max-height: 680px) {
+  .practice-coach { margin-top: 4px; padding: 2px 12px 8px; border-radius: 14px; }
+  .practice-coach > div:last-child[aria-hidden] { display: none; }
+  .practice-coach p span { font-size: 13px; line-height: 1.3; }
+  .round-hud > div:first-child { padding-block: 3px; }
+  .round-hud > div:first-child > div:first-child { width: 42px; height: 42px; }
+  .rack-controls { padding-top: 10px; }
+  .rack-controls > div:last-child { padding-bottom: 10px; }
+  .rack-controls button { padding-block: 10px; }
+}
+
+/* In landscape, put the coach and score beside the board. Reserve the
+   middle of the canvas for flicking tiles, even on shorter phones. */
+@media (max-height: 550px) and (min-width: 500px) {
+  .play-space { --sidebar: clamp(200px, 32vw, 310px); --left: env(safe-area-inset-left, 0px); }
+  .shell-nav nav { height: 46px; margin-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  .practice-layout { position: relative; }
+  .round-screen { padding-left: calc(var(--sidebar) + var(--left)); padding-right: env(safe-area-inset-right); }
+  .round-hud { position: absolute; top: 0; left: var(--left); width: var(--sidebar); padding-inline: 10px; }
+  .round-hud > div:first-child { gap: 5px; border-radius: 16px !important; padding-inline: 6px; }
+  .round-hud > div:first-child > div:last-child > p:first-child { font-size: 22px; }
+  .round-hud > div:first-child > div:nth-child(2) > p { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .round-hud > div:first-child > div:nth-child(2) > div { white-space: nowrap; overflow: hidden; }
+  .round-hud > div:nth-child(2) { flex-direction: column-reverse; height: auto; gap: 6px; padding: 7px 0; }
+  .round-hud > div:nth-child(2) > div:first-child { width: 100%; justify-content: center; }
+  .practice-coach {
+    position: absolute;
+    left: calc(10px + var(--left));
+    top: 126px;
+    bottom: 6px;
+    height: fit-content;
+    max-height: calc(100% - 136px);
+    overflow-y: auto;
+    width: calc(var(--sidebar) - 20px);
+    padding-inline: 9px;
+    margin: 0;
+    z-index: 1;
+  }
+  .practice-coach > div > div { gap: 6px; }
+  .practice-coach > div:first-child { white-space: nowrap; gap: 3px; }
+  .practice-coach button { padding-inline: 6px; }
+  .practice-coach a.btn-zap { font-size: 12px; }
+  .rack-controls { left: calc(var(--sidebar) + var(--left)); right: env(safe-area-inset-right); }
+  .rack-controls > div:last-child { gap: 8px; padding-inline: 12px; }
+  .rack-controls button { padding-inline: 12px; }
+  .round-tools { flex-direction: row; right: 50%; transform: translate(50%, -50%); }
+  .race-scores {
+    position: fixed;
+    top: calc(175px + env(safe-area-inset-top));
+    left: calc(var(--left) + 10px);
+    width: calc(var(--sidebar) - 20px);
+    max-width: none;
+    transform: none;
+  }
 }

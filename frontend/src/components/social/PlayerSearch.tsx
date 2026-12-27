@@ -78,10 +78,10 @@ export default function PlayerSearch({
   return (
     <div className="flex-1 min-w-0 space-y-2">
       <div className="flex gap-2">
-        <div className="relative flex-1">
-          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white/40 font-bold">@</span>
+        <div className="relative min-w-0 flex-1">
+          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white/65 font-bold">@</span>
           <input
-            className="field !pl-9"
+            className="field !pl-9 !pr-2 !text-base"
             placeholder={enabled ? "username or name" : "username"}
             value={value}
             // Display names can contain spaces; usernames can't.
@@ -128,9 +128,9 @@ export default function PlayerSearch({
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className="block font-bold truncate">{p.display_name}</span>
-                  <span className="block text-xs text-white/40 truncate">@{p.username}</span>
+                  <span className="block text-xs text-white/65 truncate">@{p.username}</span>
                 </span>
-                <span className={`text-xs font-bold ${canAdd(p) ? "text-zap" : "text-white/40"}`}>
+                <span className={`text-xs font-bold ${canAdd(p) ? "text-zap" : "text-white/65"}`}>
                   {{ none: "Add", incoming: "Accept", outgoing: "Requested", friend: "Friends" }[p.relation]}
                 </span>
               </li>
@@ -139,7 +139,7 @@ export default function PlayerSearch({
         </ul>
       )}
       {open && found.query === query && players.length === 0 && (
-        <p className="text-white/40 text-sm" role="status">No players match that.</p>
+        <p className="text-white/65 text-sm" role="status">No players match that.</p>
       )}
     </div>
   );

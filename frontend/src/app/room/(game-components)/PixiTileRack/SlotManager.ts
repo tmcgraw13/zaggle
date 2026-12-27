@@ -88,7 +88,7 @@ export class SlotManager {
       // Slot appearance - dashed border look
       g.roundRect(0, 0, this.slotSize, this.slotSize, Math.round(this.slotSize * 0.22))
         .fill({ color: 0xffffff, alpha: 0.04 })
-        .stroke({ color: 0xffffff, width: 2, alpha: 0.12 });
+        .stroke({ color: 0xffffff, width: 2, alpha: 0.22 });
 
       g.x = Math.round(startX + i * (this.slotSize + this.slotGap));
       g.y = Math.round(this.getSlotsY());
@@ -189,7 +189,7 @@ export class SlotManager {
     state: "neutral" | "valid" | "invalid" | "short"
   ): void {
     const colors = {
-      neutral: { fill: 0xffffff, alpha: 0.04, stroke: 0xffffff, strokeAlpha: 0.12 },
+      neutral: { fill: 0xffffff, alpha: 0.04, stroke: 0xffffff, strokeAlpha: 0.22 },
       valid: { fill: 0xc6f432, alpha: 0.14, stroke: 0xc6f432, strokeAlpha: 1 }, // zap
       invalid: { fill: 0xfb7185, alpha: 0.1, stroke: 0xfb7185, strokeAlpha: 0.8 }, // rose
       short: { fill: 0xffffff, alpha: 0.04, stroke: 0xffffff, strokeAlpha: 0.25 },

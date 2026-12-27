@@ -183,3 +183,36 @@ export function formatCountdown(ms: number): string {
   const m = Math.floor((s % 3600) / 60);
   return h > 0 ? `${h}h ${m}m` : `${m}m ${s % 60}s`;
 }
+
+interface Opening {
+  first: string[] | null;
+  next: string[] | null;
+}
+
+export interface DailyRival {
+  name: string;
+  username: string | null;
+  wins: number;
+  losses: number;
+  ties: number;
+  streak: number;
+  finished: boolean;
+  split: (Opening & { score: number; words: (string | null)[] }) | null;
+}
+
+export interface DailyFriends extends Opening {
+  day: string;
+  code: string | null;
+  invitation: { username: string; expired: boolean } | null;
+  rivals: DailyRival[];
+}
+
+export const dailyFriends = (invite: string | null) =>
+  rpc<DailyFriends | null>("daily_friends", { p_invite: invite });
+
+export function inviteCode() {
+  const code = new URLSearchParams(window.location.search).get("invite");
+  return code && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(code) ? code : null;
+}
+
+export const allowedForDisplay = (word: string) => rpc<boolean>("name_allowed", { t: word });

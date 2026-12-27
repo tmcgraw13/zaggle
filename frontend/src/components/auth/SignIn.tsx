@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { FiArrowLeft } from "react-icons/fi";
+import { FiArrowLeft, FiLock } from "react-icons/fi";
 import { useAuth, normalizeUsername, USERNAME_RE } from "./AuthProvider";
 import CharacterPicker from "@/components/CharacterPicker";
 import { getRandomIcon, IconType } from "@/utils/randomIcon";
@@ -104,12 +104,12 @@ function PhoneSteps({ subtitle }: { subtitle?: string }) {
             setStep("phone");
             setError(null);
           }}
-          className="inline-flex items-center gap-1 text-white/50 text-sm font-semibold mb-4 active:text-white"
+          className="inline-flex items-center gap-1 text-white/70 text-sm font-semibold mb-4 active:text-white"
         >
           <FiArrowLeft size={14} /> Change number
         </button>
         <h2 className="text-2xl font-black">Enter your code</h2>
-        <p className="text-white/50 text-sm mt-1 mb-5">
+        <p className="text-white/70 text-sm mt-1 mb-5">
           Sent to <span className="text-white font-semibold">{prettyPhone(phone)}</span>
         </p>
         <input
@@ -127,10 +127,10 @@ function PhoneSteps({ subtitle }: { subtitle?: string }) {
           }}
           placeholder="••••••"
           aria-label="6-digit code"
-          className="field text-center text-3xl tracking-[0.5em] font-black placeholder:tracking-[0.5em]"
+          className="field text-center text-3xl tracking-[0.32em] font-black max-[379px]:text-2xl"
           disabled={busy}
         />
-        {error && <p className="text-rose-400 text-sm font-semibold mt-3">{error}</p>}
+        {error && <p role="alert" className="text-rose-300 text-sm font-semibold mt-3">{error}</p>}
         <button
           type="button"
           onClick={() => submitCode(code)}
@@ -143,7 +143,7 @@ function PhoneSteps({ subtitle }: { subtitle?: string }) {
           type="button"
           onClick={resend}
           disabled={resendIn > 0 || busy}
-          className="w-full text-center text-sm font-semibold mt-4 text-white/50 disabled:text-white/25"
+          className="w-full text-center text-sm font-semibold mt-4 text-white/70 disabled:text-white/55"
         >
           {resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
         </button>
@@ -153,11 +153,13 @@ function PhoneSteps({ subtitle }: { subtitle?: string }) {
 
   return (
     <form onSubmit={submitPhone} className="w-full animate-fade-up">
-      <h2 className="text-2xl font-black">What&apos;s your number?</h2>
-      <p className="text-white/50 text-sm mt-1 mb-5">
-        {subtitle ?? "No passwords. We'll text you a code and you're in."}
+      <h2 className="text-2xl font-black">Sign in to Zaggle</h2>
+      <p className="text-white/70 text-sm mt-1 mb-5">
+        {subtitle ?? "Use your phone to sign in or create an account."}
       </p>
+      <label htmlFor="auth-phone" className="label">Phone number</label>
       <input
+        id="auth-phone"
         type="tel"
         inputMode="tel"
         autoComplete="tel"
@@ -166,15 +168,16 @@ function PhoneSteps({ subtitle }: { subtitle?: string }) {
         placeholder="(555) 555-0100"
         aria-label="Phone number"
         className="field text-center text-xl tracking-wider"
-        autoFocus
       />
-      {error && <p className="text-rose-400 text-sm font-semibold mt-3">{error}</p>}
+      {error && <p role="alert" className="text-rose-300 text-sm font-semibold mt-3">{error}</p>}
       <button type="submit" disabled={!e164 || busy} className="btn-zap w-full text-lg mt-4">
         {busy ? "Sending…" : "Text me a code"}
       </button>
-      <p className="text-white/30 text-[11px] text-center mt-4 leading-relaxed">
-        We&apos;ll text a one-time code to sign you in. Message and data rates may apply. Your number is
-        never shown to other players. By continuing you agree to the{" "}
+      <p className="flex gap-1.5 justify-center items-center text-white/80 text-xs mt-5">
+        <FiLock size={13} /> Other players never see your number.
+      </p>
+      <p className="text-white/65 text-xs text-center mt-3 leading-relaxed">
+        Message and data rates may apply. By continuing you agree to the{" "}
         <Link href="/terms" className="underline">Terms</Link> and{" "}
         <Link href="/privacy" className="underline">Privacy Policy</Link>.
       </p>
@@ -211,7 +214,7 @@ function ProfileStep() {
     <form onSubmit={submit} className="w-full flex flex-col gap-6 animate-fade-up">
       <div>
         <h2 className="text-2xl font-black">{returning ? "Pick a username" : "You're in! Who are you?"}</h2>
-        <p className="text-white/50 text-sm mt-1">
+        <p className="text-white/70 text-sm mt-1">
           {returning
             ? "Friends find you by your username. Your phone number stays private."
             : "Friends see your name and character, and find you by your username."}
@@ -249,7 +252,7 @@ function ProfileStep() {
             spellCheck={false}
           />
         </div>
-        <p className={`text-xs mt-1.5 ${username && !handleOk ? "text-amber-300" : "text-white/35"}`}>
+        <p className={`text-xs mt-1.5 ${username && !handleOk ? "text-amber-300" : "text-white/60"}`}>
           3–15 letters, numbers or _
         </p>
       </div>
@@ -259,7 +262,7 @@ function ProfileStep() {
           <CharacterPicker value={icon} onChange={setIcon} />
         </div>
       )}
-      {error && <p className="text-rose-400 text-sm font-semibold -mt-2">{error}</p>}
+      {error && <p role="alert" className="text-rose-300 text-sm font-semibold -mt-2">{error}</p>}
       <button type="submit" disabled={!name.trim() || !handleOk || busy} className="btn-zap w-full text-lg">
         {busy ? "Saving…" : "Let's play"}
       </button>

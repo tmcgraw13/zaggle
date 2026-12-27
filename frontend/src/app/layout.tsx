@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Outfit } from "next/font/google";
 import "../styles/globals.css";
+import "../styles/title.css";
 import AppShell from "@/components/AppShell";
 
 const outfit = Outfit({ subsets: ["latin"], variable: "--font-display", display: "swap" });

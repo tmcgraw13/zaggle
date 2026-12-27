@@ -78,7 +78,7 @@ it, drop `scrabble`.
 ## App privacy ("nutrition label")
 
 Tracking: **No**. Every type below is **linked to the user**, **not used for
-tracking**, purpose **App Functionality**.
+tracking**, purpose **App Functionality**. User ID, Gameplay Content and Product Interaction also support **Analytics** for aggregate participation and retention counts.
 
 | Category | Data type | Why |
 |---|---|---|
@@ -86,11 +86,11 @@ tracking**, purpose **App Functionality**.
 | Identifiers | User ID | Account, username |
 | Identifiers | Device ID | Push notification token |
 | User Content | Other User Content | Display name shown to other players; custom avatar requests (the description may be sent to OpenAI to draw the avatar) |
-| User Content | Gameplay Content | Words, scores, streaks, wins, results of live duels |
+| User Content | Gameplay Content | Words, opening tiles, scores, shared streaks, weekly records, wins, results of live duels |
+| Usage Data | Product Interaction | App opens and game finishes |
 | Purchases | Purchase History | Owned characters |
 
-Not collected: location, contacts, email, health, browsing, ads data, crash
-or analytics data.
+Not collected: location, contacts, email, health, browsing, ads data or crash data.
 
 ## Export compliance
 

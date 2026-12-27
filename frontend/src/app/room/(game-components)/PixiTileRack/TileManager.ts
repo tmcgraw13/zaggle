@@ -209,17 +209,17 @@ export class TileManager {
       .fill({ color: 0x000000, alpha: 0.35 })
       // 3D lip
       .roundRect(0, lip, this.slotSize, this.slotSize, r)
-      .fill({ color: wild ? 0x5b33c4 : 0xc9c9da })
+      .fill({ color: wild ? 0x5b33c4 : 0xe6af69 })
       // face
       .roundRect(0, 0, this.slotSize, this.slotSize, r)
-      .fill({ color: wild ? 0x8b5cf6 : 0xffffff });
+      .fill({ color: wild ? 0x8b5cf6 : 0xfff6e4 });
 
     // Main letter text style
     const textStyle = new PIXI.TextStyle({
       fontFamily: tileFont(),
       fontSize: Math.round(this.slotSize * 0.52),
       fontWeight: "900",
-      fill: wild ? 0xffffff : 0x0b0b12, // ink
+      fill: wild ? 0xffffff : 0x24173e, // ink
     });
 
     // Letter text
@@ -233,7 +233,7 @@ export class TileManager {
       fontFamily: tileFont(),
       fontSize: Math.round(this.slotSize * 0.2),
       fontWeight: wild ? "900" : "700",
-      fill: wild ? 0xffffff : 0x9a9ab0,
+      fill: wild ? 0xffffff : 0x655572,
     });
 
     const pointValue = getLetterValue(letter);
