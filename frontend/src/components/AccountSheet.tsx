@@ -18,7 +18,7 @@ import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import { useAuth } from "./auth/AuthProvider";
 import { IconType } from "@/utils/randomIcon";
 import { prettyPhone } from "@/lib/phone";
-import { useFlags } from "@/lib/flags";
+import { sendsPushes, useFlags } from "@/lib/flags";
 import { useAvatarRequests } from "@/lib/avatars";
 import { useOwnedCharacters } from "@/lib/store";
 import { hasWornAvatar } from "@/lib/wornAvatar";
@@ -119,8 +119,7 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
               <CustomAvatarSection request={request} open={flags.avatar_requests} onUse={setIcon} />
             </Fold>
           )}
-          {(flags.daily_reminders || flags.streak_reminders || flags.nudges || flags.friend_request_push ||
-            (flags.live_games && flags.room_invites)) && <NotificationsRow />}
+          {sendsPushes(flags) && <NotificationsRow />}
           <RowLink href="/friends" icon={FiUsers} title="Friends" onClick={onClose} />
           {(flags.character_store || ownsLimited || isAdmin) && (
             <RowLink href="/characters" icon={FiStar} title="Limited editions" onClick={onClose} />

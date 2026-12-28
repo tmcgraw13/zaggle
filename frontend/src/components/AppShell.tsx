@@ -6,6 +6,7 @@ import Navbar from "./Navbar";
 import { AuthProvider } from "./auth/AuthProvider";
 import { OnlineProvider } from "./social/OnlineProvider";
 import RoomInviteLetter from "./social/RoomInviteLetter";
+import PushPrompt from "./PushPrompt";
 import NewYearTheme from "./NewYearTheme";
 import { FlagsProvider } from "@/lib/flags";
 import { usePurchaseRecovery } from "@/lib/store";
@@ -27,6 +28,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <PurchaseRecovery />
       <FlagsProvider>
         <NewYearTheme />
+        <PushPrompt />
         {/* Covers the navbar too: the account sheet it opens shows the count. */}
         <OnlineProvider>
           {showNavbar && (

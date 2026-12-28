@@ -23,8 +23,13 @@ export function useChallenge(friendId: string) {
         return;
       }
       setError(invite?.result === "wait" ? "Wait 30 seconds before challenging them again." : "Couldn't invite this friend.");
-    } catch {
-      setError("Couldn't start a challenge. Try again.");
+    } catch (e) {
+      console.warn("Challenge failed:", e);
+      setError(
+        e instanceof Error && e.message === "signed_out"
+          ? "You've been signed out. Sign out and back in, then try again."
+          : "Couldn't start a challenge. Try again."
+      );
     }
     if (code) void leaveRoom(code).catch(() => {});
     setBusy(false);

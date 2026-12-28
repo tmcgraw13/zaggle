@@ -10,13 +10,15 @@ export type PushState = "unsupported" | "prompt" | "granted" | "denied";
 
 const native = () => Capacitor.isNativePlatform();
 
-async function plugin() {
-  return (await import("@capacitor/push-notifications")).PushNotifications;
-}
+// Returns the module, never the plugin itself: anything an async function returns
+// is checked for .then, which a Capacitor plugin takes for a native method, and
+// the await never finishes.
+const pushModule = () => import("@capacitor/push-notifications");
 
 export async function pushState(): Promise<PushState> {
   if (!native()) return "unsupported";
-  const { receive } = await (await plugin()).checkPermissions();
+  const { PushNotifications: push } = await pushModule();
+  const { receive } = await push.checkPermissions();
   return receive === "granted" ? "granted" : receive === "denied" ? "denied" : "prompt";
 }
 
@@ -26,6 +28,9 @@ const SAVED_KEY = "zaggle:push-saved";
 // Set when the player turns notifications off here. The system permission
 // stays granted, so without it the next app start would register again.
 const OFF_KEY = "zaggle:push-off";
+// Set once the player has answered the automatic question. Android would let
+// us ask a second time after a "no"; we don't.
+const ASKED_KEY = "zaggle:push-asked";
 const REGISTER_TIMEOUT_MS = 15_000;
 
 let listening: Promise<void> | null = null;
@@ -67,7 +72,7 @@ function listen(): Promise<void> {
 }
 
 async function addListeners() {
-  const push = await plugin();
+  const { PushNotifications: push } = await pushModule();
   await push.addListener("registration", async ({ value }) => {
     if (localStorage.getItem(OFF_KEY) !== null) return settle(new Error("Notifications were turned off"));
     localStorage.setItem(TOKEN_KEY, value);
@@ -96,7 +101,7 @@ async function addListeners() {
 /** Get a device token and save it. Rejects if either step fails or takes too long. */
 async function register(): Promise<void> {
   await listen();
-  const push = await plugin();
+  const { PushNotifications: push } = await pushModule();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const saved = new Promise<void>((resolve, reject) => {
     waiting.push({ resolve, reject });
@@ -115,7 +120,7 @@ async function register(): Promise<void> {
  */
 export async function enablePush(): Promise<PushState> {
   if (!native()) return "unsupported";
-  const push = await plugin();
+  const { PushNotifications: push } = await pushModule();
   let { receive } = await push.checkPermissions();
   if (receive === "prompt" || receive === "prompt-with-rationale") receive = (await push.requestPermissions()).receive;
   if (receive !== "granted") return "denied";
@@ -128,6 +133,25 @@ export async function enablePush(): Promise<PushState> {
     throw err;
   }
   return "granted";
+}
+
+let asking = false;
+
+/** The automatic question after signing in. Does nothing if this device has already answered it. */
+export async function askForPushOnce(): Promise<void> {
+  if (asking || !native() || localStorage.getItem(ASKED_KEY) !== null || localStorage.getItem(OFF_KEY) !== null) return;
+  asking = true;
+  try {
+    if ((await pushState()) !== "prompt") return;
+    try {
+      await enablePush();
+    } finally {
+      // Not if the app was closed with the question still open: then it's asked again.
+      if ((await pushState()) !== "prompt" || Capacitor.getPlatform() === "android") localStorage.setItem(ASKED_KEY, "1");
+    }
+  } finally {
+    asking = false;
+  }
 }
 
 /** Stop notifications on this device until the player turns them back on. */

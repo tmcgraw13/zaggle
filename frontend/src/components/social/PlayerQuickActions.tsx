@@ -33,15 +33,21 @@ function ReportButton({ player, onClick }: { player: PlayerRef; onClick: () => v
   );
 }
 
-/** Mount on expanded rows. The player details sit between the two action groups. */
+/**
+ * The buttons for one player. The player details sit between the two action groups.
+ * Mount on expanded rows, or on every row with `challenge="also"`.
+ */
 export default function PlayerQuickActions({
-  player, knownFriend = false, challenge, onReport, onRemoved, disabled = false,
+  player, knownFriend = false, challenge, more = false, onMore, onReport, onRemoved, disabled = false,
 }: {
   player: PlayerRef;
   /** Skips looking up whether they're a friend. */
   knownFriend?: boolean;
   /** Offer friends a challenge: "only" in place of Remove and Report, "also" with those two behind a "…" button. */
   challenge?: "only" | "also";
+  /** With "also": whether the "…" button is open, and what tapping it does. */
+  more?: boolean;
+  onMore?: () => void;
   onReport: () => void;
   onRemoved?: () => void;
   disabled?: boolean;
@@ -50,7 +56,6 @@ export default function PlayerQuickActions({
   const [error, setError] = useState<string | null>(null);
   const [relation, setRelation] = useState<Relation | null>(knownFriend ? "friend" : null);
   const [busy, setBusy] = useState(false);
-  const [showMore, setShowMore] = useState(false);
 
   useEffect(() => {
     if (knownFriend) return setRelation("friend");
@@ -123,9 +128,21 @@ export default function PlayerQuickActions({
       {!tucked && !(canChallenge && challenge === "only") && (
         <div className="relative z-[1] flex gap-1.5 mr-1.5">{manage}</div>
       )}
+      {tucked && (
+        <button
+          className={`relative z-[1] order-2 ml-auto flex h-11 w-9 flex-shrink-0 items-center justify-center rounded-2xl ${
+            more ? "bg-white/10 text-white" : "text-white/70"
+          }`}
+          onClick={onMore}
+          aria-expanded={more}
+          aria-label={`More options for ${player.display_name}`}
+        >
+          <FiMoreHorizontal size={20} />
+        </button>
+      )}
       {canChallenge && (
         <button
-          className={`${BUTTON} relative z-[1] order-2 ml-auto !w-[4.5rem] bg-zap text-ink disabled:opacity-60`}
+          className={`${BUTTON} relative z-[1] order-2 ${tucked ? "ml-1.5" : "ml-auto"} !w-[4.5rem] bg-zap text-ink disabled:opacity-60`}
           disabled={locked}
           onClick={duel.challenge}
           aria-label={`Challenge ${player.display_name}`}
@@ -134,19 +151,7 @@ export default function PlayerQuickActions({
           Challenge
         </button>
       )}
-      {tucked && (
-        <button
-          className={`relative z-[1] order-2 ml-1.5 flex h-11 w-9 flex-shrink-0 items-center justify-center rounded-2xl ${
-            showMore ? "bg-white/10 text-white" : "text-white/70"
-          }`}
-          onClick={() => setShowMore((shown) => !shown)}
-          aria-expanded={showMore}
-          aria-label={`More options for ${player.display_name}`}
-        >
-          <FiMoreHorizontal size={20} />
-        </button>
-      )}
-      {tucked && showMore && (
+      {tucked && more && (
         <div className="relative z-[1] order-3 flex w-full justify-end gap-1.5">{manage}</div>
       )}
       {!knownFriend && !friend && player.username && (

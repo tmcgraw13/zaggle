@@ -103,14 +103,13 @@ In the Supabase dashboard:
 2. Project settings → Service accounts → **Generate new private key**. Save the
    JSON in `pass` (step 2), then run `make secrets-prod`.
 
-**Then** turn on `daily_reminders` and `nudges` in the admin panel. Players
-are asked for permission right after their first daily run ("Remind me when
-new letters drop"). Reminders go out at 9am in each player's own time zone,
+**Then** turn on `daily_reminders` and `nudges` in the admin panel. Reminders go out at 9am in each player's own time zone,
 only if they haven't played yet.
 
 Friend requests (`friend_request_push`) and game room challenges (`room_invites`) are on by
 default. Friend request pushes are sent by a database trigger, which needs `make cron-setup-prod`.
-Players can turn notifications on in their account sheet.
+The app asks for permission once, as soon as a player is signed in (`PushPrompt`). After that,
+players can turn notifications on or off under Account in their profile.
 
 `streak_reminders` is a separate flag, sent by the same hourly job: a warning
 to players whose streak of 2+ days is about to end, at 8pm their time (or three
@@ -181,7 +180,7 @@ blocking and a way to act on reports. All four are in place:
   `insert into blocked_name_terms (term, match) values ('word', 'contains')`
   (`exact` matches whole words only).
 - **Report / block:** tap a non-friend on the Today or This week leaderboard, then tap
-  Report. For a friend, tap their name on the Friends page, then … and Report.
+  Report. For a friend, tap … next to their name on the Friends page, then Report.
   Blocking hides them from your leaderboards and stops requests and nudges.
 - **Act:** Admin → Player reports: Dismiss, Reset name (they must pick a new
   one) or Ban (hidden everywhere, can't play the daily challenge).

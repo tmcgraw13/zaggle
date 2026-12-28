@@ -137,7 +137,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     await forgetThisDevice().catch(() => {});
-    await getSupabase().auth.signOut();
+    // Only this device. The default ends the account's sessions everywhere, and
+    // other phones would look signed in while every Edge Function refused them.
+    await getSupabase().auth.signOut({ scope: "local" });
     setSession(null);
     setProfile(null);
     setStatus("signed-out");

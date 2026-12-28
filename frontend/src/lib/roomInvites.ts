@@ -27,7 +27,10 @@ export async function inviteToRoom(code: string, friendId?: string) {
   const { data, error } = await getSupabase().functions.invoke("notify", {
     body: { action: "room_invite", code, friend_id: friendId },
   });
-  if (error) throw new Error(error.message);
+  if (error) {
+    const status = (error as { context?: Response }).context?.status;
+    throw new Error(status === 401 ? "signed_out" : error.message);
+  }
   return (data as { invites: { user_id: string | null; result: InviteResult }[] }).invites;
 }
 

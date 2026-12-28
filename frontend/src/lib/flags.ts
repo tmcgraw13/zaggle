@@ -25,6 +25,12 @@ export function useFlags(): Flags {
   return useContext(FlagsContext);
 }
 
+/** Is any kind of push notification switched on? */
+export function sendsPushes(flags: Flags): boolean {
+  return flags.daily_reminders || flags.streak_reminders || flags.nudges || flags.friend_request_push ||
+    (flags.live_games && flags.room_invites);
+}
+
 export function FlagsProvider({ children }: { children: ReactNode }) {
   const { status, session } = useAuth();
   const user = session?.user.id ?? null;
