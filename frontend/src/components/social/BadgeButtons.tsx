@@ -1,14 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { FiX } from "react-icons/fi";
+import { FiPlay, FiX } from "react-icons/fi";
 import CreateGame from "@/app/CreateGame";
 import Sheet from "@/components/Sheet";
 import { BADGES, useMyBadges } from "@/lib/badges";
 import { useFlags } from "@/lib/flags";
+import { useChallenge } from "./useChallenge";
 
-/** A player's badges in a list. Tapping one says what it's for and how to earn it. */
-export default function BadgeButtons({ badges, name, isMe = false }: { badges?: string[]; name: string; isMe?: boolean }) {
+/**
+ * A player's badges in a list. Tapping one says what it's for and how to earn it.
+ * With `friendId`, the challenge button there invites that friend.
+ */
+export default function BadgeButtons({ badges, name, isMe = false, friendId }: { badges?: string[]; name: string; isMe?: boolean; friendId?: string }) {
   const flags = useFlags();
   const [open, setOpen] = useState<string | null>(null);
   const known = (badges ?? []).filter((b) => BADGES[b]);
@@ -29,14 +33,15 @@ export default function BadgeButtons({ badges, name, isMe = false }: { badges?: 
           </span>
         </button>
       ))}
-      {open && <BadgeSheet badge={open} name={name} isMe={isMe} onClose={() => setOpen(null)} />}
+      {open && <BadgeSheet badge={open} name={name} isMe={isMe} friendId={friendId} onClose={() => setOpen(null)} />}
     </span>
   );
 }
 
-function BadgeSheet({ badge, name, isMe, onClose }: { badge: string; name: string; isMe: boolean; onClose: () => void }) {
+function BadgeSheet({ badge, name, isMe, friendId, onClose }: { badge: string; name: string; isMe: boolean; friendId?: string; onClose: () => void }) {
   const b = BADGES[badge];
   const live = useFlags().live_games;
+  const invites = useFlags().room_invites;
   const mine = useMyBadges().includes(badge) || isMe;
   return (
     <Sheet onClose={onClose}>
@@ -52,12 +57,27 @@ function BadgeSheet({ badge, name, isMe, onClose }: { badge: string; name: strin
           <span className="font-bold text-white">{isMe ? "You" : name}</span> {b.how[0].toLowerCase() + b.how.slice(1)}.
         </p>
         <p className="mt-4 mb-5 text-white/85">{mine ? (isMe ? "Up for another one?" : "You have this badge too. Up for another duel?") : b.invite}</p>
-        {live ? (
+        {live && invites && friendId ? (
+          <ChallengeFriend friendId={friendId} name={name} />
+        ) : live ? (
           <CreateGame label="Challenge a friend" />
         ) : (
           <p className="text-sm text-white/50">Word duels are taking a break. Check back soon.</p>
         )}
       </div>
     </Sheet>
+  );
+}
+
+function ChallengeFriend({ friendId, name }: { friendId: string; name: string }) {
+  const { busy, error, challenge } = useChallenge(friendId);
+  return (
+    <>
+      <button onClick={challenge} disabled={busy} className="btn-grape w-full">
+        <FiPlay size={18} className="flex-shrink-0 fill-current" />
+        <span className="truncate">{busy ? "Inviting…" : `Challenge ${name}`}</span>
+      </button>
+      {error && <p className="mt-2 text-center text-sm text-rose-400" role="alert">{error}</p>}
+    </>
   );
 }

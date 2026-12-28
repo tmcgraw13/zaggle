@@ -1,12 +1,33 @@
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
-import { useState } from "react";
-import type { LeaderRow } from "@/lib/social";
+import { useEffect, useState } from "react";
+import { listFriends, type LeaderRow } from "@/lib/social";
 import BadgeButtons from "./BadgeButtons";
 import PlayerActions from "./PlayerActions";
 import PlayerQuickActions from "./PlayerQuickActions";
+import { FRIENDS_CHANGED } from "./useFriendRequests";
 import { useRowSwipe } from "./useRowSwipe";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
+
+/** Who on the list is a friend, so their row can offer a challenge as soon as it opens. */
+function useFriendIds(skip: boolean) {
+  const [ids, setIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (skip) return;
+    let stale = false;
+    const load = () =>
+      listFriends()
+        .then((friends) => !stale && setIds(new Set(friends.map((f) => f.user_id))))
+        .catch(() => {}); // an opened row looks it up again
+    load();
+    window.addEventListener(FRIENDS_CHANGED, load);
+    return () => {
+      stale = true;
+      window.removeEventListener(FRIENDS_CHANGED, load);
+    };
+  }, [skip]);
+  return ids;
+}
 
 /**
  * Ranked list of players. `pendingLabel` marks rows of players who haven't
@@ -37,6 +58,7 @@ export default function LeaderList({
   const [openId, setOpenId] = useState<string | null>(null);
   const [reporting, setReporting] = useState<LeaderRow | null>(null);
   const swipe = useRowSwipe();
+  const friendIds = useFriendIds(friendsList);
   const show = (id: string | null) => {
     if (id === openId) return;
     setOpenId(id);
@@ -55,6 +77,7 @@ export default function LeaderList({
         const sub = secondary?.(r);
         const openable = !r.is_me;
         const open = openable && openId === r.user_id;
+        const friend = !r.is_me && (friendsList || friendIds.has(r.user_id));
         return (
           <li key={r.user_id}>
             {gap && <div className="text-center text-white/25 text-xs font-bold py-1">• • •</div>}
@@ -65,13 +88,14 @@ export default function LeaderList({
             {open && (
               <PlayerQuickActions
                 player={r}
-                friendsList={friendsList}
+                knownFriend={friend}
+                challenge="only"
                 onReport={() => setReporting(r)}
                 onRemoved={() => { show(null); onChanged?.(); }}
               />
             )}
             <div
-              className={`flex-1 min-w-0 flex items-center ${open ? "order-1 min-[400px]:mr-1.5 max-[399px]:-order-1 max-[399px]:flex-none max-[399px]:w-full" : ""} gap-2 rounded-2xl px-3 max-[380px]:gap-1 max-[380px]:px-2 py-2.5 border ${
+              className={`flex-1 min-w-0 flex items-center ${open ? "order-1 mr-1.5" : ""} gap-2 rounded-2xl px-3 max-[380px]:gap-1 max-[380px]:px-2 py-2.5 border ${
                 r.is_me ? "bg-zap/10 border-zap/40" : "bg-white/[0.04] border-white/[0.06]"
               } ${pending && !pendingAction ? "opacity-85" : ""}`}
             >
@@ -109,7 +133,7 @@ export default function LeaderList({
                   {sub ?? (r.username ? `@${r.username}` : "")}
                 </span>
               </span>
-              {!open && <BadgeButtons badges={r.badges} name={r.display_name} isMe={r.is_me} />}
+              {!open && <BadgeButtons badges={r.badges} name={r.display_name} isMe={r.is_me} friendId={friend ? r.user_id : undefined} />}
               <span className={open ? "hidden" : "text-right max-w-24"}>
                 {pending ? (
                   (!r.is_me && pendingAction?.(r)) || <span className="text-xs font-semibold text-white/65">{pendingLabel}</span>

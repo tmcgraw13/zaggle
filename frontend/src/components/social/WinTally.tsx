@@ -27,7 +27,7 @@ export default function WinTally({ friend, compact = false }: { friend: Friend; 
   if (wins.length === 0 && best_streak < 2) return null;
 
   return (
-    <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2 text-xs font-semibold text-white/55">
+    <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-white/55">
       {streak > 1 ? (
         <StreakFlame days={streak} best={best_streak} showName />
       ) : (

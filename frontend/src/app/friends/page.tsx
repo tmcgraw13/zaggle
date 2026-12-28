@@ -247,7 +247,21 @@ export default function FriendsPage() {
             Add your first friend to compare scores each day.
           </p>
         ) : (
-          friends.map((f) => (
+          friends.map((f) => {
+            const open = openId === f.user_id;
+            const stats = (
+              <>
+                {flags.nudges && !f.played_today ? (
+                  <span className="relative flex">
+                    <NudgeButton friendId={f.user_id} nudged={f.nudged_today} name={f.display_name} />
+                  </span>
+                ) : (
+                  <Score value={f.played_today ? f.today_score : "–"} label="today" />
+                )}
+                <Score value={f.week_score} label="week" />
+              </>
+            );
+            return (
             <div
               key={f.user_id}
               className="ny-solid relative touch-pan-y rounded-2xl px-3 py-2 bg-ink-700/90 border border-white/10"
@@ -257,32 +271,33 @@ export default function FriendsPage() {
               )}
             >
               <div className="flex flex-wrap items-center gap-y-2">
-                {openId === f.user_id && (
+                {open && (
                   <PlayerQuickActions
                     player={f}
-                    friendsList
+                    knownFriend
+                    challenge="also"
                     disabled={!!busy}
                     onReport={() => setReportTarget(f)}
                     onRemoved={() => { setOpenId(null); refresh(); }}
                   />
                 )}
-                <div className={`flex flex-1 min-w-0 items-center ${openId === f.user_id ? "order-1 min-[400px]:mr-1.5 max-[399px]:-order-1 max-[399px]:flex-none max-[399px]:w-full" : ""}`}>
-                  <span className="w-9 h-9 flex-shrink-0">
+                <div className={`flex flex-1 min-w-0 items-center ${open ? "order-1 mr-1.5" : ""}`}>
+                  <span className={`w-9 h-9 flex-shrink-0 ${open ? "max-[380px]:hidden" : ""}`}>
                     <PlayerIcon icon={f.icon} />
                   </span>
-                  <div className="flex-1 min-w-0 ml-3">
+                  <div className={`flex-1 min-w-0 ${open ? "ml-2 max-[380px]:ml-0" : "ml-3"}`}>
                     <div className="flex items-center gap-2">
                       {/* The button's ::after covers the whole card, so a tap anywhere opens it.
                           Anything else tappable in the card is `relative` to sit above that. */}
                       <button
                         className={`flex-1 min-w-0 text-left leading-tight after:absolute after:inset-0 after:rounded-2xl ${
-                          openId === f.user_id ? "" : "flex items-baseline gap-1.5"
+                          open ? "" : "flex items-baseline gap-1.5"
                         }`}
-                        aria-expanded={openId === f.user_id}
+                        aria-expanded={open}
                         aria-label={`Options for ${f.display_name}`}
-                        onClick={() => setOpenId(openId === f.user_id ? null : f.user_id)}
+                        onClick={() => setOpenId(open ? null : f.user_id)}
                       >
-                        <span className={openId === f.user_id ? "block font-bold break-words" : "max-w-full flex-shrink-0 truncate font-bold"}>
+                        <span className={open ? "block font-bold break-words" : "max-w-full flex-shrink-0 truncate font-bold"}>
                           {f.display_name}
                           {!flags.wins_and_streaks && f.streak > 1 && (
                             <span className="ml-1.5 text-xs text-orange-300">🔥{f.streak}</span>
@@ -290,29 +305,30 @@ export default function FriendsPage() {
                         </span>
                         <span className="block min-w-0 text-xs text-white/65 truncate">@{f.username}</span>
                       </button>
-                      {openId !== f.user_id && (
+                      {!open && (
                         <span className="relative -my-1 flex-shrink-0">
-                          <BadgeButtons badges={f.badges} name={f.display_name} />
+                          <BadgeButtons badges={f.badges} name={f.display_name} friendId={f.user_id} />
                         </span>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-sm">
-                      {flags.nudges && !f.played_today ? (
-                        <span className="relative flex">
-                          <NudgeButton friendId={f.user_id} nudged={f.nudged_today} name={f.display_name} />
-                        </span>
-                      ) : (
-                        <Score value={f.played_today ? f.today_score : "–"} label="today" />
-                      )}
-                      <Score value={f.week_score} label="week" />
-                      {flags.wins_and_streaks && openId !== f.user_id && <WinTally friend={f} compact />}
-                    </div>
+                    {!open && (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-sm">
+                        {stats}
+                        {flags.wins_and_streaks && <WinTally friend={f} compact />}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
-              {flags.wins_and_streaks && openId === f.user_id && <WinTally friend={f} />}
+              {open && (
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pt-2 text-sm">
+                  <span className="flex items-center gap-x-3">{stats}</span>
+                  {flags.wins_and_streaks && <WinTally friend={f} />}
+                </div>
+              )}
             </div>
-          ))
+            );
+          })
         )}
       </section>
 
