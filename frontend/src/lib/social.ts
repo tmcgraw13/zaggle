@@ -26,6 +26,7 @@ export interface Friend {
   weekly_wins: number;
   best_streak: number;
   badges?: string[];
+  /** Against everyone: 1 for winning a day; 5, 3 and 1 for the week's top three (public._diamonds). */
   diamonds?: number;
   /** Finished game room rounds, as counted on the duel stats page. */
   room_battles?: number;
@@ -62,8 +63,11 @@ export interface FoundPlayer {
 
 export const searchPlayers = (query: string) => rpc<FoundPlayer[]>("search_players", { p_query: query });
 export const listFriends = () => rpc<Friend[]>("my_friends");
+/** The signed-in player's own row, with the same stats as a friend's. */
+export type MyStats = Omit<Friend, "nudged_today" | "badges">;
+export const myStats = () => rpc<MyStats>("my_stats");
 
-/** A place among you and your friends on a finished day or week. */
+/** A place among you and your friends last week. */
 export interface FriendResult {
   place: 1 | 2 | 3;
   user_id: string;
@@ -73,18 +77,9 @@ export interface FriendResult {
   is_me: boolean;
 }
 export interface FriendResults {
-  yesterday: FriendResult | null;
   /** Last week's top three, best first. */
   week: FriendResult[];
 }
-/** Global #1 finishes: 1 diamond for a day, 3 for a week (public._diamond_wins). */
-export interface DiamondWins {
-  daily: number;
-  weekly: number;
-  diamonds: number;
-}
-export const myDiamonds = () => rpc<DiamondWins>("my_diamonds");
-
 /** Null while the weekly_medals flag is off. */
 export const friendResults = () => rpc<FriendResults | null>("friend_results");
 
@@ -126,9 +121,10 @@ export interface LeaderRow {
   played_today: boolean;
   is_me: boolean;
   badges?: string[];
-  diamonds?: number;
-  /** Finished game room rounds, as counted on the duel stats page. */
-  room_battles?: number;
+  /** On the boards that rank everyone. */
+  diamonds?: number | null;
+  /** On the friends lists. */
+  weekly_wins?: number | null;
 }
 
 export const leaderboard = (scope: LeaderboardScope) => rpc<LeaderRow[]>("leaderboard", { p_scope: scope });

@@ -28,9 +28,6 @@ BEGIN
   ASSERT public._room_battles(a) = 2, public._room_battles(a)::text;
   ASSERT public.duel_stats()#>>'{totals,played}' = '2', 'matches the duel stats page';
   ASSERT (SELECT f.room_battles FROM public.my_friends() f WHERE f.user_id = b) = 2, 'friends list';
-  ASSERT (SELECT l.room_battles FROM public.leaderboard('friends') l WHERE l.is_me) = 2, 'leaderboard';
-  PERFORM * FROM public.leaderboard('today');
-  PERFORM * FROM public.leaderboard('week');
 END;
 $$;
 ROLLBACK;

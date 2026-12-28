@@ -7,6 +7,7 @@ DECLARE
   cheat uuid := gen_random_uuid();
   -- Long ago, so real local runs never mix in. A Monday.
   wk date := date '2020-01-06';
+  p uuid[] := '{}';
 BEGIN
   INSERT INTO auth.users (id) VALUES (a), (b), (cheat);
   INSERT INTO public.profiles(id, display_name, username) VALUES
@@ -14,7 +15,7 @@ BEGIN
   INSERT INTO public.banned_players(user_id) VALUES (cheat);
   INSERT INTO public.friendships(user_a,user_b) VALUES (least(a,b), greatest(a,b));
   INSERT INTO public.daily_challenges(challenge_date, letters)
-    SELECT wk + i, 'AELPRSTONID' FROM generate_series(0,13) i;
+    SELECT wk + i, 'AELPRSTONID' FROM generate_series(0,20) i;
   INSERT INTO public.daily_runs(user_id, challenge_date, started_at, deadline, score, hand, seq_index)
     SELECT x.u, wk + x.i, (wk + x.i) + x.at, (wk + x.i) + x.at, x.score, ARRAY['A'], 7
     FROM (VALUES
@@ -37,24 +38,37 @@ BEGIN
   PERFORM public.record_winners();
   PERFORM public.record_winners(); -- again changes nothing
 
+  -- Ada: 3 days + 1st of the week (5). Bea: 1 day, and 2nd of only two pays nothing.
+  ASSERT public._diamonds(a) = 8, public._diamonds(a)::text;
+  ASSERT public._diamonds(b) = 1, public._diamonds(b)::text;
+
   PERFORM set_config('request.jwt.claim.sub', a::text, true);
-  ASSERT public.my_diamonds() = '{"daily": 3, "weekly": 1, "diamonds": 6}', public.my_diamonds()::text;
+  ASSERT public.my_stats()->>'diamonds' = '8', 'own row';
   ASSERT (SELECT f.diamonds FROM public.my_friends() f WHERE f.user_id = b) = 1, 'friends list';
-  ASSERT (SELECT l.diamonds FROM public.leaderboard('friends') l WHERE l.is_me) = 6, 'leaderboard';
-  PERFORM * FROM public.leaderboard('today');
-  PERFORM * FROM public.leaderboard('week');
+  INSERT INTO public.friend_wins(user_id, period, period_start, score) VALUES (a,'week',wk,70), (a,'day',wk,50);
+  ASSERT (SELECT l.weekly_wins = 1 AND l.diamonds IS NULL FROM public.leaderboard('friends') l WHERE l.is_me), 'friends board';
+  INSERT INTO public.daily_challenges(challenge_date, letters) VALUES (public.challenge_day(), 'AELPRSTONID') ON CONFLICT DO NOTHING;
+  INSERT INTO public.daily_runs(user_id, challenge_date, deadline, score, hand, seq_index)
+    VALUES (a, public.challenge_day(), now(), 1, ARRAY['A'], 7);
+  ASSERT (SELECT l.diamonds = 8 AND l.weekly_wins IS NULL FROM public.leaderboard('today') l WHERE l.is_me), 'today board';
+  ASSERT (SELECT l.diamonds = 8 AND l.weekly_wins IS NULL FROM public.leaderboard('week') l WHERE l.is_me), 'week board';
 
   -- A beaten player deleting their account doesn't take the diamonds away.
   DELETE FROM auth.users WHERE id = b;
   PERFORM public.record_winners();
-  ASSERT public.my_diamonds()->>'diamonds' = '6', 'kept after a deletion';
+  ASSERT public._diamonds(a) = 8, 'kept after a deletion';
 
-  PERFORM set_config('request.jwt.claim.sub', '', true);
-  BEGIN
-    PERFORM public.my_diamonds();
-    RAISE EXCEPTION 'Signed-out caller had access';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
-  END;
+  -- A week of five: 5, 3 and 1 for the top three, and nothing below.
+  FOR i IN 1..5 LOOP
+    p[i] := gen_random_uuid();
+    INSERT INTO auth.users (id) VALUES (p[i]);
+    INSERT INTO public.daily_runs(user_id, challenge_date, started_at, deadline, score, hand, seq_index)
+      VALUES (p[i], wk + 14, (wk + 14) + time '10:00', (wk + 14) + time '10:01', 60 - i * 10, ARRAY['A'], 7);
+  END LOOP;
+  PERFORM public.record_winners();
+  -- The first also won the day.
+  ASSERT (SELECT array_agg(public._diamonds(u) ORDER BY n) FROM unnest(p) WITH ORDINALITY x(u, n)) = ARRAY[6,3,1,0,0], 'podium';
+  ASSERT (SELECT user_id FROM public.weekly_winners WHERE week_start = wk + 14) = p[1], 'winner still recorded';
 END;
 $$;
 ROLLBACK;

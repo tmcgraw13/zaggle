@@ -5,7 +5,7 @@ import { useFlags } from "@/lib/flags";
 import Diamonds from "./Diamonds";
 import PlayerActions from "./PlayerActions";
 import PlayerQuickActions from "./PlayerQuickActions";
-import RoomBattles from "./RoomBattles";
+import { WeeklyWins } from "./WinTally";
 import { FRIENDS_CHANGED } from "./useFriendRequests";
 import { useRowSwipe } from "./useRowSwipe";
 
@@ -134,8 +134,8 @@ export default function LeaderList({
                 </span>
                 <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
                   <span className="max-w-full truncate text-white/65">{sub ?? (r.username ? `@${r.username}` : "")}</span>
-                  {flags.diamonds && <Diamonds count={r.diamonds} />}
-                  {flags.badges && <RoomBattles count={r.room_battles} />}
+                  {flags.diamonds && !friendsList && <Diamonds count={r.diamonds} />}
+                  {flags.wins_and_streaks && friendsList && <WeeklyWins count={r.weekly_wins} />}
                 </span>
               </span>
               <span className={open ? "hidden" : "text-right max-w-24"}>

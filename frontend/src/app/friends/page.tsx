@@ -12,24 +12,23 @@ import {
   friendResults,
   listBlocks,
   listFriends,
-  myDiamonds,
+  myStats,
   REQUEST_RESULT_TEXT,
   requestByPhone,
   requestByUsername,
   respondToRequest,
   unblockPlayer,
   type BlockedPlayer,
-  type DiamondWins,
   type Friend,
   type FriendResults as Results,
+  type MyStats,
 } from "@/lib/social";
 import { formatAsTyped } from "@/lib/phone";
 import { inviteUrl, shareInviteText } from "@/lib/invite";
 import { buzz } from "@/lib/haptics";
 import { useFlags } from "@/lib/flags";
 import FriendResults from "@/components/social/FriendResults";
-import { MyDiamonds } from "@/components/social/Diamonds";
-import FriendRow from "@/components/social/FriendRow";
+import FriendRow, { MyRow } from "@/components/social/FriendRow";
 import StatsLegend from "@/components/social/StatsLegend";
 import PlayerSearch from "@/components/social/PlayerSearch";
 import PlayerActions, { type PlayerRef } from "@/components/social/PlayerActions";
@@ -52,7 +51,7 @@ export default function FriendsPage() {
   const { requests } = useFriendRequests();
   const [friends, setFriends] = useState<Friend[] | null>(null);
   const [results, setResults] = useState<Results | null>(null);
-  const [diamonds, setDiamonds] = useState<DiamondWins | null>(null);
+  const [me, setMe] = useState<MyStats | null>(null);
   const [legendOpen, setLegendOpen] = useState(true);
   const [mode, setMode] = useState<Mode>("username");
   const [input, setInput] = useState("");
@@ -65,7 +64,7 @@ export default function FriendsPage() {
     if (status !== "ready") return;
     // On their own, so the friends list still loads without them.
     friendResults().then(setResults).catch(() => setResults(null));
-    myDiamonds().then(setDiamonds).catch(() => setDiamonds(null));
+    myStats().then(setMe).catch(() => setMe(null));
     try {
       const [f, b] = await Promise.all([listFriends(), listBlocks()]);
       setFriends(f);
@@ -105,7 +104,7 @@ export default function FriendsPage() {
 
   const incoming = requests.filter((r) => r.direction === "incoming");
   const medals = new Map(flags.weekly_medals ? results?.week.map((r) => [r.user_id, r.place]) : []);
-  const hasLegend = flags.wins_and_streaks || flags.weekly_medals || flags.diamonds || flags.badges;
+  const hasLegend = flags.wins_and_streaks || flags.weekly_medals || flags.badges;
   const outgoing = requests.filter((r) => r.direction === "outgoing");
 
   const sendTo = async (to: string) => {
@@ -260,16 +259,14 @@ export default function FriendsPage() {
         </button>
       </section>
 
-      {flags.diamonds && diamonds && <MyDiamonds wins={diamonds} />}
-
       {flags.weekly_medals && results && <FriendResults results={results} />}
 
-      {/* Friends */}
+      {/* The player, then their friends */}
       <section className="space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="flex items-center gap-1">
-            <h2 className="label !mb-0 whitespace-nowrap">Your friends</h2>
-            {hasLegend && friends && friends.length > 0 && (
+            <h2 className="label !mb-0 whitespace-nowrap">You &amp; friends</h2>
+            {hasLegend && friends && (
               <button
                 type="button"
                 onClick={toggleLegend}
@@ -288,7 +285,8 @@ export default function FriendsPage() {
             </Link>
           )}
         </div>
-        {legendOpen && hasLegend && <StatsLegend />}
+        {legendOpen && hasLegend && friends && <StatsLegend />}
+        {flags.wins_and_streaks && friends && me && <MyRow me={me} place={medals.get(me.user_id)} />}
         {friends === null ? (
           <div className="mx-auto my-8 w-7 h-7 rounded-full border-4 border-white/10 border-t-zap animate-spin" />
         ) : friends.length === 0 ? (

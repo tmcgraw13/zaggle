@@ -9,29 +9,15 @@ const STEPS = {
   3: { step: "h-8 from-orange-500/35 to-orange-500/5 border-orange-400/50", icon: "h-11 w-11 ring-orange-400", score: "text-orange-200" },
 };
 
-/** Who won last week and yesterday, among the player and their friends. */
-export default function FriendResults({ results: { week, yesterday } }: { results: Results }) {
-  if (week.length === 0 && !yesterday) return null;
+/** Last week's top three among the player and their friends. */
+export default function FriendResults({ results: { week } }: { results: Results }) {
+  if (week.length === 0) return null;
   return (
-    <section className="glass overflow-hidden" aria-label="Daily challenge results">
-      {week.length > 0 && (
-        <div className="px-4 pt-4">
-          <h2 className="label text-center !mb-3">Last week&apos;s winners</h2>
-          <ol className="flex items-end justify-center gap-2">
-            {week.map((r) => <Step key={r.user_id} result={r} />)}
-          </ol>
-        </div>
-      )}
-      {yesterday && (
-        <div className={`flex items-center gap-2.5 px-4 py-3 ${week.length > 0 ? "border-t border-white/10" : ""}`}>
-          <span className="text-xl leading-none" aria-hidden>👑</span>
-          <span className="h-8 w-8 flex-shrink-0"><PlayerIcon icon={yesterday.icon} /></span>
-          <p className="min-w-0 flex-1 truncate text-sm">
-            <b>{yesterday.is_me ? "You" : yesterday.display_name}</b> <span className="text-white/70">won yesterday</span>
-          </p>
-          <Points value={yesterday.score} className="text-base" />
-        </div>
-      )}
+    <section className="glass overflow-hidden px-4 pt-4">
+      <h2 className="label text-center !mb-3">Last week&apos;s winners</h2>
+      <ol className="flex items-end justify-center gap-2">
+        {week.map((r) => <Step key={r.user_id} result={r} />)}
+      </ol>
     </section>
   );
 }
@@ -52,16 +38,10 @@ function Step({ result: r }: { result: FriendResult }) {
         {r.is_me ? "You" : r.display_name}
       </span>
       <span className={`mt-1 flex w-full items-start justify-center rounded-t-xl border-t-2 bg-gradient-to-b pt-1.5 ${look.step}`}>
-        <Points value={r.score} className={`text-sm ${look.score}`} />
+        <span className={`whitespace-nowrap text-sm font-black tabular-nums leading-none ${look.score}`}>
+          {r.score.toLocaleString()} <span className="text-[10px] font-bold uppercase tracking-wider opacity-70">pts</span>
+        </span>
       </span>
     </li>
-  );
-}
-
-function Points({ value, className }: { value: number; className: string }) {
-  return (
-    <span className={`whitespace-nowrap font-black tabular-nums leading-none ${className}`}>
-      {value.toLocaleString()} <span className="text-[10px] font-bold uppercase tracking-wider opacity-70">pts</span>
-    </span>
   );
 }

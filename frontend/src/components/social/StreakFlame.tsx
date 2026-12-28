@@ -38,7 +38,7 @@ export default function StreakFlame({
       </span>
       <span className="tabular-nums">{days}</span>
       {showName && tier.name && <span className="font-bold">{tier.name}</span>}
-      {showBest && <span className="font-semibold opacity-60">· best {best}</span>}
+      {showBest && <span className="font-semibold opacity-80">· best {best}</span>}
     </span>
   );
 }

@@ -14,7 +14,7 @@ type Tab = "today" | "week" | "friends";
 
 const TABS: { id: Tab; label: string; blurb: string; prize?: string }[] = [
   { id: "today", label: "Today", blurb: "Everyone's score on today's challenge.", prize: "Finish the day #1 to win 1 💎" },
-  { id: "week", label: "This week", blurb: "Everyone's daily scores added up, Monday 4am to Monday 4am ET. Miss a day and it counts as 0.", prize: "Finish the week #1 to win 3 💎" },
+  { id: "week", label: "This week", blurb: "Everyone's daily scores added up, Monday 4am to Monday 4am ET. Miss a day and it counts as 0.", prize: "Win 💎: 5 for 1st, 3 for 2nd, 1 for 3rd" },
   { id: "friends", label: "Friends", blurb: "You and your friends, ranked by this week's total." },
 ];
 
