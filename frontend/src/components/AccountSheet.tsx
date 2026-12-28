@@ -12,10 +12,8 @@ import CharacterPicker from "./CharacterPicker";
 import CustomAvatarSection from "./CustomAvatarSection";
 import NotificationsRow from "./NotificationsRow";
 import SoundRow from "./SoundRow";
-import Badges from "./social/Badges";
 import Diamonds from "./social/Diamonds";
 import { useOnlineCount } from "./social/OnlineProvider";
-import { useMyBadges } from "@/lib/badges";
 import { myStats } from "@/lib/social";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import { useAuth } from "./auth/AuthProvider";
@@ -40,7 +38,6 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [section, setSection] = useState<SectionId | null>(null);
   const flags = useFlags();
-  const badges = useMyBadges();
   const [diamonds, setDiamonds] = useState(0);
   useEffect(() => {
     let stale = false;
@@ -97,10 +94,7 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
                 {online.toLocaleString()} online now
               </p>
             )}
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 empty:hidden">
-              {flags.badges && <Badges badges={badges} labelled />}
-              {flags.diamonds && <Diamonds count={diamonds} labelled />}
-            </div>
+            <div className="mt-1.5 empty:hidden">{flags.diamonds && <Diamonds count={diamonds} labelled />}</div>
           </div>
           <button className="icon-btn w-9 h-9 flex-shrink-0" onClick={onClose} aria-label="Close">
             <FiX size={18} />

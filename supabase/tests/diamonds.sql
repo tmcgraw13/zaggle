@@ -46,10 +46,10 @@ BEGIN
   ASSERT public.my_stats()->>'diamonds' = '8', 'own row';
   ASSERT (SELECT f.diamonds FROM public.my_friends() f WHERE f.user_id = b) = 1, 'friends list';
   INSERT INTO public.friend_wins(user_id, period, period_start, score) VALUES (a,'week',wk,70), (a,'day',wk,50);
-  ASSERT (SELECT l.weekly_wins = 1 AND l.diamonds IS NULL FROM public.leaderboard('friends') l WHERE l.is_me), 'friends board';
   INSERT INTO public.daily_challenges(challenge_date, letters) VALUES (public.challenge_day(), 'AELPRSTONID') ON CONFLICT DO NOTHING;
   INSERT INTO public.daily_runs(user_id, challenge_date, deadline, score, hand, seq_index)
     VALUES (a, public.challenge_day(), now(), 1, ARRAY['A'], 7);
+  ASSERT (SELECT l.weekly_wins = 1 AND l.diamonds IS NULL FROM public.leaderboard('friends') l WHERE l.is_me), 'friends board';
   ASSERT (SELECT l.diamonds = 8 AND l.weekly_wins IS NULL FROM public.leaderboard('today') l WHERE l.is_me), 'today board';
   ASSERT (SELECT l.diamonds = 8 AND l.weekly_wins IS NULL FROM public.leaderboard('week') l WHERE l.is_me), 'week board';
 

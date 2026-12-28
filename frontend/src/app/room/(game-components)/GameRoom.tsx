@@ -1,12 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { FiBookOpen, FiChevronDown } from "react-icons/fi";
 import type { Player } from "@/models/player";
 import { leaveRoom, resetRoom, roomPlay, toLocalTime, type RoomPlayer, type RoomState } from "@/lib/rooms";
-import { BADGES } from "@/lib/badges";
-import { useFlags } from "@/lib/flags";
 import { lettersSent } from "@/lib/roomInvites";
 import { FREE_SHUFFLE_MAX_WORDS, SHUFFLE_PENALTY } from "@/lib/gameRules";
 import PlayersInLobby from "./PlayersInLobby";
@@ -68,18 +66,6 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
     leaveRoom(room.code).catch(() => {});
     router.push("/");
   }, [room.code, router]);
-
-  // Badges earned while in this room are shown with the results.
-  const flags = useFlags();
-  const hadBadges = useRef<string[] | null>(null);
-  const [newBadges, setNewBadges] = useState<string[]>([]);
-  useEffect(() => {
-    if (!meRow?.badges) return;
-    const before = hadBadges.current;
-    const earned = before ? meRow.badges.filter((b) => BADGES[b] && !before.includes(b)) : [];
-    if (earned.length > 0) setNewBadges((all) => [...all, ...earned]);
-    hadBadges.current = meRow.badges;
-  }, [meRow]);
 
   const playing = room.status === "playing";
 
@@ -179,7 +165,6 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
         isLeader={isHost}
         onPlayAgain={handlePlayAgain}
         onLeaveGame={handleLeaveGame}
-        newBadges={flags.badges ? newBadges : undefined}
       />
     </div>
   );

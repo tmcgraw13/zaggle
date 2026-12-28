@@ -15,7 +15,7 @@ type Tab = "today" | "week" | "friends";
 const TABS: { id: Tab; label: string; blurb: string; prize?: string }[] = [
   { id: "today", label: "Today", blurb: "Everyone's score on today's challenge.", prize: "Finish the day #1 to win 1 💎" },
   { id: "week", label: "This week", blurb: "Everyone's daily scores added up, Monday 4am to Monday 4am ET.", prize: "Win 💎: 5 for 1st, 3 for 2nd, 1 for 3rd" },
-  { id: "friends", label: "Friends", blurb: "You and your friends, ranked by this week's total." },
+  { id: "friends", label: "Friends", blurb: "You and friends who've played this week, ranked by total score." },
 ];
 
 export default function LeaderboardPage() {
@@ -69,7 +69,8 @@ function Leaderboards() {
   }
 
   const current = TABS.find((t) => t.id === tab)!;
-  const friendsOnlyMe = tab === "friends" && rows !== null && rows.length <= 1;
+  // Nobody to compare with yet: no friends, or none who've played this week.
+  const needsFriends = tab === "friends" && rows !== null && !error && !rows.some((r) => !r.is_me);
 
   return (
     <div className="max-w-md mx-auto px-4 pb-16 pt-5 space-y-5">
@@ -108,13 +109,13 @@ function Leaderboards() {
           friendsList={tab === "friends"}
           onChanged={load}
           secondary={tab === "friends" ? (r) => (r.played_today ? `Today: ${r.today_score}` : "Not played today") : undefined}
-          empty={tab === "today" ? "No scores yet today. Be the first!" : "No scores yet this week."}
+          empty={tab === "today" ? "No scores yet today. Be the first!" : tab === "friends" ? "None of you have played this week yet." : "No scores yet this week."}
         />
       )}
 
-      {friendsOnlyMe && (
+      {needsFriends && (
         <Link href="/friends" className="btn-grape w-full">
-          Add friends to compete
+          {flags.nudges ? "Nudge or add friends" : "Add friends to compete"}
         </Link>
       )}
       {canPlay !== null && (
