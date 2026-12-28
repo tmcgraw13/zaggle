@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FiBookOpen, FiChevronDown } from "react-icons/fi";
 import type { Player } from "@/models/player";
 import { leaveRoom, resetRoom, roomPlay, toLocalTime, type RoomPlayer, type RoomState } from "@/lib/rooms";
+import { BADGES } from "@/lib/badges";
 import { useFlags } from "@/lib/flags";
 import { lettersSent } from "@/lib/roomInvites";
 import { FREE_SHUFFLE_MAX_WORDS, SHUFFLE_PENALTY } from "@/lib/gameRules";
@@ -75,7 +76,7 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
   useEffect(() => {
     if (!meRow?.badges) return;
     const before = hadBadges.current;
-    const earned = before ? meRow.badges.filter((b) => !before.includes(b)) : [];
+    const earned = before ? meRow.badges.filter((b) => BADGES[b] && !before.includes(b)) : [];
     if (earned.length > 0) setNewBadges((all) => [...all, ...earned]);
     hadBadges.current = meRow.badges;
   }, [meRow]);

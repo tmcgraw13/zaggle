@@ -226,14 +226,13 @@ const GameEndModal: React.FC<GameEndModalProps> = ({
         {/* Personal stats */}
         {me && record && (
           <div className="px-6">
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <StatTile value={record.stats.bestScore} label="Best score" />
               <StatTile
                 value={`${me.max_combo || 0}x`}
                 label={record.newBestCombo ? "New best combo" : `Combo · best ${record.stats.bestCombo}x`}
                 highlight={record.newBestCombo}
               />
-              <StatTile value={`\u{1F525}${record.stats.streakDays}`} label="Day streak" />
             </div>
 
             <div className="mt-4 space-y-1 text-center text-sm font-semibold">

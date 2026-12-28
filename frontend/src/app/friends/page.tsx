@@ -2,38 +2,58 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { FiCheck, FiShare2, FiUserPlus, FiX } from "react-icons/fi";
+import { FiCheck, FiInfo, FiShare2, FiUserPlus, FiX } from "react-icons/fi";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import SignIn from "@/components/auth/SignIn";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { FRIENDS_CHANGED, useFriendRequests } from "@/components/social/useFriendRequests";
 import {
   cancelRequest,
+  friendResults,
   listBlocks,
   listFriends,
+  myDiamonds,
   REQUEST_RESULT_TEXT,
   requestByPhone,
   requestByUsername,
   respondToRequest,
   unblockPlayer,
   type BlockedPlayer,
+  type DiamondWins,
   type Friend,
+  type FriendResults as Results,
 } from "@/lib/social";
 import { formatAsTyped } from "@/lib/phone";
 import { inviteUrl, shareInviteText } from "@/lib/invite";
 import { buzz } from "@/lib/haptics";
 import { useFlags } from "@/lib/flags";
+import FriendResults from "@/components/social/FriendResults";
+import { MyDiamonds } from "@/components/social/Diamonds";
 import FriendRow from "@/components/social/FriendRow";
+import StatsLegend from "@/components/social/StatsLegend";
 import PlayerSearch from "@/components/social/PlayerSearch";
 import PlayerActions, { type PlayerRef } from "@/components/social/PlayerActions";
 
 type Mode = "username" | "phone";
+
+/** The legend stays open until the player closes it, and then stays closed. */
+const LEGEND_CLOSED = "zaggle:friends-legend-closed";
+function legendClosed(): boolean {
+  try {
+    return window.localStorage.getItem(LEGEND_CLOSED) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export default function FriendsPage() {
   const { status, profile } = useAuth();
   const flags = useFlags();
   const { requests } = useFriendRequests();
   const [friends, setFriends] = useState<Friend[] | null>(null);
+  const [results, setResults] = useState<Results | null>(null);
+  const [diamonds, setDiamonds] = useState<DiamondWins | null>(null);
+  const [legendOpen, setLegendOpen] = useState(true);
   const [mode, setMode] = useState<Mode>("username");
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -43,6 +63,9 @@ export default function FriendsPage() {
 
   const refresh = useCallback(async () => {
     if (status !== "ready") return;
+    // On their own, so the friends list still loads without them.
+    friendResults().then(setResults).catch(() => setResults(null));
+    myDiamonds().then(setDiamonds).catch(() => setDiamonds(null));
     try {
       const [f, b] = await Promise.all([listFriends(), listBlocks()]);
       setFriends(f);
@@ -57,6 +80,17 @@ export default function FriendsPage() {
     refresh();
   }, [refresh]);
 
+  useEffect(() => setLegendOpen(!legendClosed()), []);
+
+  const toggleLegend = () => {
+    setLegendOpen(!legendOpen);
+    try {
+      window.localStorage.setItem(LEGEND_CLOSED, legendOpen ? "1" : "0");
+    } catch {
+      // Storage full or off: it still closes for this visit.
+    }
+  };
+
   if (status !== "ready") {
     return (
       <div className="max-w-sm mx-auto px-5 py-10">
@@ -70,6 +104,8 @@ export default function FriendsPage() {
   }
 
   const incoming = requests.filter((r) => r.direction === "incoming");
+  const medals = new Map(flags.weekly_medals ? results?.week.map((r) => [r.user_id, r.place]) : []);
+  const hasLegend = flags.wins_and_streaks || flags.weekly_medals || flags.diamonds || flags.badges;
   const outgoing = requests.filter((r) => r.direction === "outgoing");
 
   const sendTo = async (to: string) => {
@@ -224,16 +260,35 @@ export default function FriendsPage() {
         </button>
       </section>
 
+      {flags.diamonds && diamonds && <MyDiamonds wins={diamonds} />}
+
+      {flags.weekly_medals && results && <FriendResults results={results} />}
+
       {/* Friends */}
       <section className="space-y-2">
-        <div className="flex items-end justify-between">
-          <h2 className="label !mb-0">Your friends</h2>
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1">
+            <h2 className="label !mb-0 whitespace-nowrap">Your friends</h2>
+            {hasLegend && friends && friends.length > 0 && (
+              <button
+                type="button"
+                onClick={toggleLegend}
+                aria-expanded={legendOpen}
+                aria-controls="stats-legend"
+                aria-label="What do these stats mean?"
+                className={`-my-2 flex items-center gap-1 p-2 text-xs font-bold ${legendOpen ? "text-white" : "text-white/65"}`}
+              >
+                <FiInfo size={14} aria-hidden /> <span className="max-[360px]:hidden">Legend</span>
+              </button>
+            )}
+          </span>
           {friends && friends.length > 0 && (
-            <Link href="/leaderboard?tab=friends" className="text-xs font-bold text-zap">
+            <Link href="/leaderboard?tab=friends" className="whitespace-nowrap text-xs font-bold text-zap">
               This week&apos;s ranking →
             </Link>
           )}
         </div>
+        {legendOpen && hasLegend && <StatsLegend />}
         {friends === null ? (
           <div className="mx-auto my-8 w-7 h-7 rounded-full border-4 border-white/10 border-t-zap animate-spin" />
         ) : friends.length === 0 ? (
@@ -245,6 +300,7 @@ export default function FriendsPage() {
             <FriendRow
               key={f.user_id}
               friend={f}
+              place={medals.get(f.user_id)}
               disabled={!!busy}
               onReport={() => setReportTarget(f)}
               onRemoved={refresh}

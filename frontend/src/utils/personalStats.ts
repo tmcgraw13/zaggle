@@ -1,5 +1,5 @@
 /**
- * Local personal records + daily play streak, stored in localStorage.
+ * Local personal records, stored in localStorage.
  */
 import { calculatePoints } from "./scoring";
 
@@ -12,8 +12,6 @@ export interface PersonalStats {
   bestWordScore: number;
   bestCombo: number;
   totalWords: number;
-  streakDays: number;
-  lastPlayedDay: string | null; // YYYY-MM-DD (local)
 }
 
 export interface GameRecordResult {
@@ -22,7 +20,6 @@ export interface GameRecordResult {
   newBestScore: boolean;
   newBestWord: boolean;
   newBestCombo: boolean;
-  streakExtended: boolean;
 }
 
 const EMPTY: PersonalStats = {
@@ -32,15 +29,7 @@ const EMPTY: PersonalStats = {
   bestWordScore: 0,
   bestCombo: 0,
   totalWords: 0,
-  streakDays: 0,
-  lastPlayedDay: null,
 };
-
-function dayKey(d: Date): string {
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${m}-${day}`;
-}
 
 export function loadStats(): PersonalStats {
   if (typeof window === "undefined") return { ...EMPTY };
@@ -80,27 +69,11 @@ export function recordGame(game: {
   const newBestCombo = game.maxCombo > previous.bestCombo && !isFirstGame && game.maxCombo >= 2;
   stats.bestCombo = Math.max(previous.bestCombo, game.maxCombo);
 
-  const today = new Date();
-  const todayKey = dayKey(today);
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  let streakExtended = false;
-  if (previous.lastPlayedDay === todayKey) {
-    // already counted today
-  } else if (previous.lastPlayedDay === dayKey(yesterday)) {
-    stats.streakDays = previous.streakDays + 1;
-    streakExtended = true;
-  } else {
-    stats.streakDays = 1;
-    streakExtended = true;
-  }
-  stats.lastPlayedDay = todayKey;
-
   try {
     window.localStorage.setItem(KEY, JSON.stringify(stats));
   } catch {
     // storage full / disabled — ignore
   }
 
-  return { stats, previous, newBestScore, newBestWord, newBestCombo, streakExtended };
+  return { stats, previous, newBestScore, newBestWord, newBestCombo };
 }

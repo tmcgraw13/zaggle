@@ -5,25 +5,19 @@ import { getSupabase } from "./supabase";
 export interface Badge {
   icon: string;
   name: string;
-  /** What its owner did: "Room Rival: Played in..." */
+  /** What its owner did: "Challenger: Challenged a..." */
   how: string;
-  /** How to earn it, for players who don't have it yet. */
-  invite: string;
 }
 
-/** Badges the app knows how to draw. The database awards them (public.player_badges). */
+/**
+ * Badges the app knows how to draw. The database awards them (public.player_badges).
+ * It also still awards game_room, which isn't drawn: the room battle count says more.
+ */
 export const BADGES: Record<string, Badge> = {
   challenger: {
     icon: "⚔️",
     name: "Challenger",
     how: "Challenged a friend to a word duel",
-    invite: "Get this badge too by challenging a friend to a word duel. Create a room, send them the code, and it's yours once they play a word.",
-  },
-  game_room: {
-    icon: "🛡️",
-    name: "Room Rival",
-    how: "Played in a live word duel",
-    invite: "Get this badge too by playing in a word duel. Challenge a friend, or join a room with their code.",
   },
 };
 

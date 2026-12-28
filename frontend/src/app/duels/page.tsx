@@ -7,7 +7,6 @@ import CreateGame from "@/app/CreateGame";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import SignIn from "@/components/auth/SignIn";
 import { useAuth } from "@/components/auth/AuthProvider";
-import BadgeButtons from "@/components/social/BadgeButtons";
 import PlayerQuickActions from "@/components/social/PlayerQuickActions";
 import PlayerActions, { type PlayerRef } from "@/components/social/PlayerActions";
 import { duelStats, type DuelResult, type DuelStats, type DuelTotals, type RecentDuel, type Rival } from "@/lib/duels";
@@ -183,7 +182,6 @@ function RivalRow({ rival: r, onReport }: { rival: Rival; onReport: () => void }
             {lead > 0 ? `You lead by ${lead}` : lead < 0 ? `They lead by ${-lead}` : "All square"}
           </span>
         </span>
-        <BadgeButtons badges={r.badges} name={r.display_name} />
         <span className="text-xl font-black tabular-nums" aria-label={recordText(r)}>{r.wins}–{r.losses}</span>
         <button
           className="p-2 -mr-2 text-white/40 hover:text-white/70"

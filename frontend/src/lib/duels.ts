@@ -25,7 +25,6 @@ export interface Rival {
   display_name: string;
   username: string | null;
   icon: IconType;
-  badges?: string[];
   played: number;
   wins: number;
   losses: number;

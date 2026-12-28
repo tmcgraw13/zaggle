@@ -1,9 +1,11 @@
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import { useEffect, useState } from "react";
 import { listFriends, type LeaderRow } from "@/lib/social";
-import BadgeButtons from "./BadgeButtons";
+import { useFlags } from "@/lib/flags";
+import Diamonds from "./Diamonds";
 import PlayerActions from "./PlayerActions";
 import PlayerQuickActions from "./PlayerQuickActions";
+import RoomBattles from "./RoomBattles";
 import { FRIENDS_CHANGED } from "./useFriendRequests";
 import { useRowSwipe } from "./useRowSwipe";
 
@@ -58,6 +60,7 @@ export default function LeaderList({
   const [openId, setOpenId] = useState<string | null>(null);
   const [reporting, setReporting] = useState<LeaderRow | null>(null);
   const swipe = useRowSwipe();
+  const flags = useFlags();
   const friendIds = useFriendIds(friendsList);
   const show = (id: string | null) => {
     if (id === openId) return;
@@ -99,7 +102,7 @@ export default function LeaderList({
                 r.is_me ? "bg-zap/10 border-zap/40" : "bg-white/[0.04] border-white/[0.06]"
               } ${pending && !pendingAction ? "opacity-85" : ""}`}
             >
-              {/* Rank, badges and score make way so the name and username stay readable. */}
+              {/* Rank and score make way so the name and username stay readable. */}
               {!open && (
                 <span className="w-6 text-center font-black tabular-nums text-white/60">
                   {pending ? "–" : r.rank <= 3 ? MEDALS[r.rank - 1] : r.rank}
@@ -129,11 +132,12 @@ export default function LeaderList({
                   {r.display_name}
                   {r.is_me && <span className="text-zap text-xs font-black ml-1.5">YOU</span>}
                 </span>
-                <span className="block text-xs text-white/65 truncate">
-                  {sub ?? (r.username ? `@${r.username}` : "")}
+                <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+                  <span className="max-w-full truncate text-white/65">{sub ?? (r.username ? `@${r.username}` : "")}</span>
+                  {flags.diamonds && <Diamonds count={r.diamonds} />}
+                  {flags.badges && <RoomBattles count={r.room_battles} />}
                 </span>
               </span>
-              {!open && <BadgeButtons badges={r.badges} name={r.display_name} isMe={r.is_me} friendId={friend ? r.user_id : undefined} />}
               <span className={open ? "hidden" : "text-right max-w-24"}>
                 {pending ? (
                   (!r.is_me && pendingAction?.(r)) || <span className="text-xs font-semibold text-white/65">{pendingLabel}</span>

@@ -7,13 +7,14 @@ import { FiRefreshCw } from "react-icons/fi";
 import SignIn from "@/components/auth/SignIn";
 import { useAuth } from "@/components/auth/AuthProvider";
 import LeaderList from "@/components/social/LeaderList";
+import { useFlags } from "@/lib/flags";
 import { dailyStatus, leaderboard, type LeaderRow } from "@/lib/social";
 
 type Tab = "today" | "week" | "friends";
 
-const TABS: { id: Tab; label: string; blurb: string }[] = [
-  { id: "today", label: "Today", blurb: "Everyone's score on today's challenge." },
-  { id: "week", label: "This week", blurb: "Everyone's daily scores added up, Monday 4am to Monday 4am ET. Miss a day and it counts as 0." },
+const TABS: { id: Tab; label: string; blurb: string; prize?: string }[] = [
+  { id: "today", label: "Today", blurb: "Everyone's score on today's challenge.", prize: "Finish the day #1 to win 1 💎" },
+  { id: "week", label: "This week", blurb: "Everyone's daily scores added up, Monday 4am to Monday 4am ET. Miss a day and it counts as 0.", prize: "Finish the week #1 to win 3 💎" },
   { id: "friends", label: "Friends", blurb: "You and your friends, ranked by this week's total." },
 ];
 
@@ -27,6 +28,7 @@ export default function LeaderboardPage() {
 
 function Leaderboards() {
   const { status } = useAuth();
+  const flags = useFlags();
   const params = useSearchParams();
   const initial = (params.get("tab") as Tab) || "today";
   const [tab, setTab] = useState<Tab>(TABS.some((t) => t.id === initial) ? initial : "today");
@@ -92,7 +94,10 @@ function Leaderboards() {
           </button>
         ))}
       </div>
-      <p className="text-white/70 text-sm">{current.blurb}</p>
+      <div className="space-y-1 text-sm">
+        <p className="text-white/70">{current.blurb}</p>
+        {flags.diamonds && current.prize && <p className="font-bold text-sky-200">{current.prize}</p>}
+      </div>
 
       {error && <p className="text-rose-400 text-sm">{error}</p>}
       {rows === null ? (

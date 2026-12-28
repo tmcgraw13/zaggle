@@ -4,14 +4,18 @@ import { useState } from "react";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import { useFlags } from "@/lib/flags";
 import type { Friend } from "@/lib/social";
-import BadgeButtons from "./BadgeButtons";
+import Diamonds from "./Diamonds";
 import FriendActions from "./FriendActions";
+import Medal from "./Medal";
 import NudgeButton from "./NudgeButton";
+import RoomBattles from "./RoomBattles";
 import WinTally from "./WinTally";
 
 /** One friend on the Friends page: who they are and their buttons, then their scores. */
-export default function FriendRow({ friend: f, disabled, onReport, onRemoved }: {
+export default function FriendRow({ friend: f, place, disabled, onReport, onRemoved }: {
   friend: Friend;
+  /** Their medal from last week, if they got one. */
+  place?: 1 | 2 | 3;
   disabled: boolean;
   onReport: () => void;
   onRemoved: () => void;
@@ -26,6 +30,7 @@ export default function FriendRow({ friend: f, disabled, onReport, onRemoved }: 
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
+            {place && <Medal place={place} />}
             <p className="flex min-w-0 flex-1 items-baseline gap-1.5">
               <span className="max-w-full flex-shrink-0 truncate font-bold">
                 {f.display_name}
@@ -44,11 +49,10 @@ export default function FriendRow({ friend: f, disabled, onReport, onRemoved }: 
               <Score value={f.played_today ? f.today_score : "–"} label="today" />
             )}
             <Score value={f.week_score} label="week" />
-            <span className="ml-auto flex items-center gap-x-2">
+            <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5">
+              {flags.diamonds && <Diamonds count={f.diamonds} />}
               {flags.wins_and_streaks && <WinTally friend={f} />}
-              <span className="-my-1">
-                <BadgeButtons badges={f.badges} name={f.display_name} friendId={f.user_id} />
-              </span>
+              {flags.badges && <RoomBattles count={f.room_battles} />}
             </span>
           </div>
         </div>
