@@ -1,7 +1,7 @@
 import PlayerIcon from "./PlayerIcon";
 import Badges from "@/components/social/Badges";
 import { useFlags } from "@/lib/flags";
-import { ROOM_CAPACITY, type RoomPlayer } from "@/lib/rooms";
+import type { RoomPlayer } from "@/lib/rooms";
 import { FiEdit2, FiPlus, FiUsers } from "react-icons/fi";
 import { LuCrown } from "react-icons/lu";
 
@@ -21,7 +21,7 @@ export default function PlayersInLobby({ players, onInvite, invited = false, onE
         <FiUsers className="text-violet-300" size={19} />
         Players
         <span className="ml-auto text-sm font-semibold text-violet-200 tabular-nums">
-          {players.length} <span className="text-violet-200/70">/ {ROOM_CAPACITY}</span>
+          {players.length}
         </span>
       </h2>
       <ul className="space-y-2.5">

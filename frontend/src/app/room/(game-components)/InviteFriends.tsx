@@ -18,7 +18,6 @@ const PROBLEM: Partial<Record<InviteResult, string>> = {
   wait: "You just wrote to them. Give it half a minute, then try again.",
   not_friends: "You can only invite friends.",
   not_in_room: "This room has closed. Start a new one.",
-  full: "This room is full.",
   disabled: "Invitations are taking a break. Share the link instead.",
 };
 

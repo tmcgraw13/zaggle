@@ -5,9 +5,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabase } from "./supabase";
 import type { IconType } from "@/utils/randomIcon";
 
-/** Matches join_room and claim_room_invites. */
-export const ROOM_CAPACITY = 10;
-
 export interface RoomPlayer {
   user_id: string;
   display_name: string;
@@ -61,7 +58,7 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
 }
 
 export const createRoom = () => rpc<string>("create_room");
-export const joinRoom = (code: string) => rpc<"ok" | "not_found" | "full">("join_room", { p_code: code });
+export const joinRoom = (code: string) => rpc<"ok" | "not_found">("join_room", { p_code: code });
 export const leaveRoom = (code: string) => rpc<void>("leave_room", { p_code: code });
 export const roomState = (code: string) => rpc<RoomState | null>("room_state", { p_code: code });
 export const finishRoom = (code: string) => rpc<void>("finish_room", { p_code: code });
@@ -84,30 +81,38 @@ export function toLocalTime(serverTime: string, serverNow: string): string {
   return new Date(Date.parse(serverTime) + (Date.now() - Date.parse(serverNow))).toISOString();
 }
 
-export type JoinProblem = "not_found" | "full" | "off" | "error";
+export type JoinProblem = "not_found" | "off" | "error";
 
 /**
  * Join the room, listen on its channel and keep `state` current.
- * Bursts of changes (a round start touches every player) are re-read once.
+ * Changes that arrive close together are re-read once, less often in big rooms.
  */
 export function useRoom(code: string, enabled: boolean) {
   const [state, setState] = useState<RoomState | null>(null);
   const [problem, setProblem] = useState<JoinProblem | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playerCount = useRef(0);
 
   const refresh = useCallback(async () => {
     try {
       const s = await roomState(code);
-      if (s) setState(s);
-      else setProblem("not_found"); // the room was closed, or we were removed
+      if (s) {
+        playerCount.current = s.players.length;
+        setState(s);
+      } else setProblem("not_found"); // the room was closed, or we were removed
     } catch {
       /* keep the last state; the next change will retry */
     }
   }, [code]);
 
   const refreshSoon = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(refresh, 120);
+    // Don't restart a timer that's already running: in a busy room the next
+    // change always comes before it ends, and the scores would never update.
+    if (timer.current) return;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      refresh();
+    }, Math.min(1000, Math.max(120, playerCount.current * 20)));
   }, [refresh]);
 
   useEffect(() => {
@@ -143,6 +148,7 @@ export function useRoom(code: string, enabled: boolean) {
     return () => {
       cancelled = true;
       if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
       if (channel) supabase.removeChannel(channel);
     };
   }, [code, enabled, refresh, refreshSoon]);

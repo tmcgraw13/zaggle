@@ -104,7 +104,6 @@ function Room() {
 
 const PROBLEMS: Record<JoinProblem, { title: string; body: string }> = {
   not_found: { title: "Room not found", body: "Check the code, or start a new game and share yours." },
-  full: { title: "This room is full", body: "Rooms hold up to 10 players. Start your own game instead." },
   off: { title: "Live games are taking a break", body: "Play today's daily challenge in the meantime." },
   error: { title: "Couldn't join the room", body: "Check your connection and try again." },
 };

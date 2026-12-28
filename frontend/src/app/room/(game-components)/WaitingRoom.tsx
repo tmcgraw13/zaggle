@@ -6,6 +6,9 @@ import { buzz } from "@/lib/haptics";
 import { sfx } from "@/services/soundService";
 import PlayerIcon from "./PlayerIcon";
 
+/** More characters than this would be too small to see. */
+const PIER_PLACES = 10;
+
 /** The pier is decorative. The roster below has the same players and their full names. */
 export default function WaitingRoom({ players }: { players: RoomPlayer[] }) {
   const [news, setNews] = useState("");
@@ -28,12 +31,17 @@ export default function WaitingRoom({ players }: { players: RoomPlayer[] }) {
     return () => clearTimeout(timer);
   }, [news]);
 
+  // In a big room, the first to arrive, and always you.
+  const onPier = players.slice(0, PIER_PLACES);
+  const me = players.find((p) => p.is_me);
+  if (me && !onPier.includes(me)) onPier[PIER_PLACES - 1] = me;
+
   return (
     <>
       <p role="status" className="lobby-news">{news}</p>
       <div aria-hidden className={`pier ${players.length <= 2 ? "pier-walking" : ""}`}>
         {/* Give each character a stretch of the pier so they never cross paths. */}
-        {players.map((player) => (
+        {onPier.map((player) => (
           <div className="pier-place" key={player.user_id}>
             <div className="pier-stroll">
               {players.length <= 4 && (

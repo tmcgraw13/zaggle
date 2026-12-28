@@ -187,7 +187,6 @@ const GameEndModal: React.FC<GameEndModalProps> = ({
       <div
         className="relative z-20 w-full sm:max-w-md bg-ink-800/95 border border-white/10 rounded-t-[2rem] sm:rounded-[2rem]
                    shadow-2xl max-h-[92dvh] overflow-y-auto no-scrollbar animate-slide-in"
-        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         {/* Hero */}
         <div className="relative px-6 pt-8 pb-6 text-center overflow-hidden">
@@ -297,8 +296,11 @@ const GameEndModal: React.FC<GameEndModalProps> = ({
           </div>
         )}
 
-        {/* Actions */}
-        <div className="px-6 pt-6 pb-6 flex flex-col gap-3">
+        {/* Actions stay in reach however long the standings are */}
+        <div
+          className="sticky bottom-0 bg-ink-800 px-6 pt-4 flex flex-col gap-3"
+          style={{ paddingBottom: "calc(1.5rem + env(safe-area-inset-bottom))" }}
+        >
           {isLeader && onPlayAgain ? (
             <button onClick={onPlayAgain} className="btn-zap w-full text-lg">
               {playerStats.length > 1 ? "Rematch" : "Play again"}

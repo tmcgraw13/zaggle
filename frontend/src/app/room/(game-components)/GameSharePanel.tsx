@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { copyText, inviteUrl, shareInviteText } from "@/lib/invite";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useFlags } from "@/lib/flags";
-import { ROOM_CAPACITY, type RoomPlayer } from "@/lib/rooms";
+import type { RoomPlayer } from "@/lib/rooms";
 import InviteFriends from "./InviteFriends";
 import WaitingRoom from "./WaitingRoom";
 import { FiCopy, FiCheck, FiShare2, FiUserPlus } from "react-icons/fi";
@@ -81,20 +81,18 @@ const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode, players, chil
           {fromApp && <WaitingRoom key={gameCode} players={players} />}
         </div>
 
-        {players.length < ROOM_CAPACITY && (
-          <div className="lobby-actions">
-            {fromApp ? (
-              <button onClick={() => setInviting(true)} className={players.length < 2 ? "btn-zap" : "btn-grape"}>
-                <FiUserPlus size={19} /> Invite friends
-              </button>
-            ) : (
-              <button onClick={handleInvite} className="btn-zap">
-                {copied === "invite" ? <FiCheck size={17} /> : <FiShare2 size={17} />}
-                {copied === "invite" ? "Copied!" : "Share link"}
-              </button>
-            )}
-          </div>
-        )}
+        <div className="lobby-actions">
+          {fromApp ? (
+            <button onClick={() => setInviting(true)} className={players.length < 2 ? "btn-zap" : "btn-grape"}>
+              <FiUserPlus size={19} /> Invite friends
+            </button>
+          ) : (
+            <button onClick={handleInvite} className="btn-zap">
+              {copied === "invite" ? <FiCheck size={17} /> : <FiShare2 size={17} />}
+              {copied === "invite" ? "Copied!" : "Share link"}
+            </button>
+          )}
+        </div>
 
         {manual && (
           <textarea readOnly aria-label="Copy this invitation" className="field mt-3 !text-sm" rows={manual === gameCode ? 1 : 5}

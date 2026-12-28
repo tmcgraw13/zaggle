@@ -20,7 +20,7 @@ export interface RoomInvite {
 }
 
 export type InviteResult =
-  | "ok" | "already_invited" | "wait" | "already_in" | "not_friends" | "not_in_room" | "full" | "disabled";
+  | "ok" | "already_invited" | "wait" | "already_in" | "not_friends" | "not_in_room" | "disabled";
 
 // Who has a letter for the newest room, so the invite street also shows the
 // ones sent by a Challenge button before the room was on screen.
