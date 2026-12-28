@@ -27,8 +27,8 @@ NPX      := cd $(FRONTEND) && npx
 .PHONY: help setup \
         start stop restart logs ps \
         db-start db-stop db-status db-logs migrate env-local admin-grant cron-setup drop-now \
-        ios-local android-local \
-        check-creds creds-show app-prod ios-prod ios-archive verify-ios android-prod \
+        ios-local android-local android-emulator \
+        check-android check-creds creds-show app-prod ios-prod ios-archive verify-ios android-prod android-keystore-restore \
         link db-push-prod functions-deploy secrets-prod store-secrets-prod admin-grant-prod review-account-prod cron-setup-prod \
         icons characters clean
 
@@ -51,6 +51,7 @@ NPX      := cd $(FRONTEND) && npx
 #   pass generate -n zaggle/prod/cron-secret 32   # for cron-setup-prod
 #   pass insert zaggle/prod/android-keystore-password
 #   pass insert zaggle/prod/android-key-password
+#   base64 -i ~/.zaggle/upload-keystore.jks | pass insert -m zaggle/prod/android-keystore-b64  # backup
 #
 # Local targets never touch pass: local Supabase keys are read from the running
 # stack (`supabase status`), so `make start` never prompts for a GPG passphrase.
@@ -133,6 +134,7 @@ help:
 	@echo "  ios-archive       app-prod, then archive from the command line"
 	@echo "  verify-ios        Preflight the archive before App Store upload"
 	@echo "  android-prod      app-prod, then build a signed Play Store bundle (.aab)"
+	@echo "  android-keystore-restore  Recover the Android upload key from pass"
 	@echo "  link              Link the cloud project: REF=<project-ref>"
 	@echo "  db-push-prod      Push migrations to the production database"
 	@echo "  functions-deploy  Deploy Edge Functions to production"
@@ -245,13 +247,53 @@ ios-local: db-start
 	$(LOCAL_NOTE)
 	$(call local_build,http://127.0.0.1:55321)
 	$(NPX) cap sync ios
-	CAP_ENV=local $(NPX) cap run ios
+	cd $(FRONTEND) && CAP_ENV=local npx cap run ios
 
-android-local: db-start
+# Android builds use the SDK and the Java that come with Android Studio, so
+# nothing has to be set in your shell. Override: make android-prod ANDROID_HOME=...
+ANDROID_HOME ?= $(HOME)/Library/Android/sdk
+ANDROID_JAVA_HOME ?= /Applications/Android Studio.app/Contents/jbr/Contents/Home
+android-local android-prod: export ANDROID_HOME := $(ANDROID_HOME)
+android-local android-prod: export JAVA_HOME := $(ANDROID_JAVA_HOME)
+
+check-android:
+	@[ -d "$(ANDROID_HOME)" ] || { echo "No Android SDK at $(ANDROID_HOME). Install Android Studio and finish its setup."; exit 1; }
+	@[ -x "$(ANDROID_JAVA_HOME)/bin/java" ] || { echo "No Java at $(ANDROID_JAVA_HOME). Install Android Studio."; exit 1; }
+
+# Start an emulator if no device is connected, then wait until it has finished
+# booting (installing earlier fails with "ADBs is unresponsive").
+android-emulator: check-android
+	@adb="$(ANDROID_HOME)/platform-tools/adb"; emu="$(ANDROID_HOME)/emulator/emulator"; \
+	"$$adb" start-server >/dev/null 2>&1; \
+	if ! "$$adb" devices | grep -qE '[[:space:]](device|offline)$$'; then \
+		avd="$$("$$emu" -list-avds | grep -v '^INFO' | head -1)"; \
+		[ -n "$$avd" ] || { echo "No emulator found. Create one in Android Studio > Device Manager."; exit 1; }; \
+		echo "Starting emulator $$avd..."; \
+		nohup "$$emu" -avd "$$avd" >/dev/null 2>&1 & \
+	fi; \
+	echo "Waiting for Android to finish starting..."; \
+	i=0; while [ $$i -lt 90 ]; do \
+		for d in $$("$$adb" devices | awk '$$2 == "device" {print $$1}'); do \
+			[ "$$("$$adb" -s "$$d" shell getprop sys.boot_completed </dev/null 2>/dev/null | tr -d '\r')" = "1" ] && { echo "$$d is ready."; exit 0; }; \
+		done; \
+		i=$$((i+1)); sleep 2; \
+	done; \
+	echo "Android didn't finish starting within 3 minutes. Check the emulator window, then try again."; exit 1
+
+# The app reaches local Supabase through an adb tunnel to 127.0.0.1. Android 17
+# silently blocks 10.0.2.2 (the emulator's usual address for the Mac) unless the
+# app asks for local network access, which players should never be asked for.
+android-local: check-android db-start
 	$(LOCAL_NOTE)
-	$(call local_build,http://10.0.2.2:55321)
-	CAP_ENV=local $(NPX) cap sync android
-	CAP_ENV=local $(NPX) cap run android
+	$(call local_build,http://127.0.0.1:55321)
+	cd $(FRONTEND) && CAP_ENV=local npx cap sync android
+	@$(MAKE) --no-print-directory android-emulator
+	@adb="$(ANDROID_HOME)/platform-tools/adb"; \
+	d="$$("$$adb" devices | awk '$$2 == "device" {print $$1; exit}')"; \
+	"$$adb" -s "$$d" reverse tcp:55321 tcp:55321 >/dev/null || exit 1; \
+	cd $(FRONTEND) && { CAP_ENV=local npx cap run android --target "$$d"; status=$$?; \
+	npx cap sync android >/dev/null || echo "Couldn't undo the local http setting: run 'cd $(FRONTEND) && npx cap sync android' before committing."; \
+	exit $$status; }  # the second sync takes the local-only http permission back out of the source files
 
 # ============================================================
 # PRODUCTION · CREDENTIALS
@@ -346,14 +388,23 @@ verify-ios:
 # Signed Play Store bundle. The upload keystore lives outside the repo:
 #   keytool -genkey -v -keystore ~/.zaggle/upload-keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
 ANDROID_KEYSTORE ?= $(HOME)/.zaggle/upload-keystore.jks
-android-prod: app-prod
-	@[ -f "$(ANDROID_KEYSTORE)" ] || { echo "No upload keystore at $(ANDROID_KEYSTORE). See the comment above android-prod."; exit 1; }
+android-prod: check-android app-prod
+	@[ -f "$(ANDROID_KEYSTORE)" ] || { echo "No upload keystore at $(ANDROID_KEYSTORE). Recover it: make android-keystore-restore (first time: see the comment above android-prod)."; exit 1; }
 	cd $(FRONTEND)/android && \
 		ZAGGLE_KEYSTORE_FILE="$(ANDROID_KEYSTORE)" ZAGGLE_KEY_ALIAS=upload \
 		ZAGGLE_KEYSTORE_PASSWORD="$$(pass show $(PASS_PREFIX)/android-keystore-password | head -1)" \
 		ZAGGLE_KEY_PASSWORD="$$(pass show $(PASS_PREFIX)/android-key-password | head -1)" \
 		./gradlew bundleRelease
 	@echo "Bundle: $(FRONTEND)/android/app/build/outputs/bundle/release/app-release.aab"
+
+# Recover the upload keystore from its copy in pass. Never overwrites an existing one.
+android-keystore-restore:
+	@ks="$(ANDROID_KEYSTORE)"; \
+	[ ! -e "$$ks" ] || { echo "Keystore already exists at $$ks - nothing to restore."; exit 0; }; \
+	umask 077; mkdir -p "$$(dirname "$$ks")"; \
+	data="$$(pass show $(PASS_PREFIX)/android-keystore-b64)" && [ -n "$$data" ] || { echo "Could not read $(PASS_PREFIX)/android-keystore-b64 from pass."; exit 1; }; \
+	printf '%s\n' "$$data" | base64 -d > "$$ks.tmp" && [ -s "$$ks.tmp" ] && mv "$$ks.tmp" "$$ks" || { rm -f "$$ks.tmp"; echo "The copy in pass is not a valid keystore."; exit 1; }; \
+	chmod 600 "$$ks"; echo "Restored $$ks"
 
 # ============================================================
 # PRODUCTION · SUPABASE
