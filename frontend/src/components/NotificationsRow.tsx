@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { FiBell } from "react-icons/fi";
 import { disablePush, enablePush, pushEnabled, pushState, type PushState } from "@/lib/push";
 
-/** Account sheet switch for reminders and nudges on this device. Hidden on the web. */
+/** Account sheet switch for every notification on this device. Hidden on the web. */
 export default function NotificationsRow() {
   const [state, setState] = useState<PushState>("unsupported");
   const [on, setOn] = useState(false);

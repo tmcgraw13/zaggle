@@ -119,7 +119,8 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
               <CustomAvatarSection request={request} open={flags.avatar_requests} onUse={setIcon} />
             </Fold>
           )}
-          {(flags.daily_reminders || flags.streak_reminders || flags.nudges) && <NotificationsRow />}
+          {(flags.daily_reminders || flags.streak_reminders || flags.nudges || flags.friend_request_push ||
+            (flags.live_games && flags.room_invites)) && <NotificationsRow />}
           <RowLink href="/friends" icon={FiUsers} title="Friends" onClick={onClose} />
           {(flags.character_store || ownsLimited || isAdmin) && (
             <RowLink href="/characters" icon={FiStar} title="Limited editions" onClick={onClose} />

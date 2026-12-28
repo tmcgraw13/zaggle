@@ -4,7 +4,7 @@ export const metadata = { title: "Privacy Policy · Zaggle" };
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 27, 2026">
+    <LegalPage title="Privacy Policy" updated="December 28, 2026">
       <p>
         Zaggle collects only what it needs to run the game. We don&apos;t sell your data, show ads, or track you
         across other apps and websites.
@@ -23,7 +23,7 @@ export default function PrivacyPage() {
         <li><b>Usage</b>: we use account creation dates, game activity and events such as app opens and game finishes to measure how many players finish a round and come back.</li>
         <li><b>Friends</b>: who you&apos;ve added, plus friend requests, nudges, game room invitations, reports and blocks.</li>
         <li><b>Purchases</b>: which items you own. Payments are processed by Apple, Google or Stripe; we never see your card details.</li>
-        <li><b>Push notification token</b>: if you turn on reminders, so we can send daily challenge reminders, streak warnings, and nudges and game room invitations from friends.</li>
+        <li><b>Push notification token</b>: if you turn on notifications, so we can send daily challenge reminders, streak warnings, friend requests, and nudges and game room invitations from friends.</li>
       </ul>
 
       <h2>Who we share it with</h2>

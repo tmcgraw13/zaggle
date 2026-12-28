@@ -5,6 +5,9 @@
 //     challenge get one reminder. Behind the daily_reminders flag.
 //     The same run warns players whose streak of 2+ days is about to end
 //     (evening, their time). Behind the streak_reminders flag.
+//   DATABASE (same header):  { action: "friend_request", request_id }
+//     Sent by a trigger when a player gets a friend request. Behind the
+//     friend_request_push flag.
 //   PLAYER (Authorization: their token):  { action: "nudge", friend_id }
 //     Nudge a friend who hasn't played today. One per friend per day,
 //     behind the nudges flag.
@@ -262,13 +265,28 @@ Deno.serve(async (req) => {
 
   const url = Deno.env.get("SUPABASE_URL")!;
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const body = (await req.json().catch(() => ({}))) as { action?: string; friend_id?: string; code?: string };
+  const body = (await req.json().catch(() => ({}))) as { action?: string; friend_id?: string; code?: string; request_id?: string };
 
-  // ---- hourly reminders (pg_cron)
+  // ---- hourly reminders (pg_cron) and friend requests (database trigger)
   const sentSecret = req.headers.get("x-cron-secret");
   if (sentSecret) {
     const cronSecret = Deno.env.get("CRON_SECRET");
     if (!cronSecret || sentSecret !== cronSecret) return json({ error: "Bad cron secret" }, 401);
+    if (body.action === "friend_request" && body.request_id) {
+      const { data, error } = await admin.rpc("claim_friend_request_push", { p_id: body.request_id });
+      if (error) {
+        console.error("claim_friend_request_push failed:", error);
+        return json({ error: "Couldn't send" }, 500);
+      }
+      const [request] = (data ?? []) as { from_name: string; tokens: Device[] }[];
+      if (!request) return json({ result: "nothing_to_send" });
+      const tally = await sendAll(admin, request.tokens, {
+        title: `👋 ${request.from_name} wants to be friends`,
+        body: "Accept to compare scores and challenge each other.",
+        url: "/friends",
+      });
+      return json({ result: "ok", ...tally });
+    }
     if (body.action !== "daily_reminders") return json({ error: "Unknown cron action" }, 400);
 
     // Two independent kinds: one failing must not hold back the other.

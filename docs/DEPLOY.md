@@ -108,6 +108,10 @@ are asked for permission right after their first daily run ("Remind me when
 new letters drop"). Reminders go out at 9am in each player's own time zone,
 only if they haven't played yet.
 
+Friend requests (`friend_request_push`) and game room challenges (`room_invites`) are on by
+default. Friend request pushes are sent by a database trigger, which needs `make cron-setup-prod`.
+Players can turn notifications on in their account sheet.
+
 `streak_reminders` is a separate flag, sent by the same hourly job: a warning
 to players whose streak of 2+ days is about to end, at 8pm their time (or three
 hours before the 4am Eastern drop where that falls in the afternoon or evening).
