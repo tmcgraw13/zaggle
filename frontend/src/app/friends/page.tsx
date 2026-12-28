@@ -282,10 +282,10 @@ export default function FriendsPage() {
                   />
                 )}
                 <div className={`flex flex-1 min-w-0 items-center ${open ? "order-1 mr-1.5" : ""}`}>
-                  <span className={`w-9 h-9 flex-shrink-0 ${open ? "max-[380px]:hidden" : ""}`}>
+                  <span className="w-9 h-9 flex-shrink-0">
                     <PlayerIcon icon={f.icon} />
                   </span>
-                  <div className={`flex-1 min-w-0 ${open ? "ml-2 max-[380px]:ml-0" : "ml-3"}`}>
+                  <div className="flex-1 min-w-0 ml-3">
                     <div className="flex items-center gap-2">
                       {/* The button's ::after covers the whole card, so a tap anywhere opens it.
                           Anything else tappable in the card is `relative` to sit above that. */}

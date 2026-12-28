@@ -180,8 +180,8 @@ blocking and a way to act on reports. All four are in place:
   `public.blocked_name_terms` on save. Add a term with
   `insert into blocked_name_terms (term, match) values ('word', 'contains')`
   (`exact` matches whole words only).
-- **Report / block:** tap a non-friend on the Today or This week leaderboard, or a
-  friend's name on the Friends page, then tap Report.
+- **Report / block:** tap a non-friend on the Today or This week leaderboard, then tap
+  Report. For a friend, tap their name on the Friends page, then … and Report.
   Blocking hides them from your leaderboards and stops requests and nudges.
 - **Act:** Admin → Player reports: Dismiss, Reset name (they must pick a new
   one) or Ban (hidden everywhere, can't play the daily challenge).

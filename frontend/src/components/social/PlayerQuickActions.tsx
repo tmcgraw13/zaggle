@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FiPlay, FiCheck, FiFlag, FiUserMinus, FiUserPlus } from "react-icons/fi";
+import { FiPlay, FiCheck, FiFlag, FiMoreHorizontal, FiUserMinus, FiUserPlus } from "react-icons/fi";
 import { listFriendRequests, listFriends, removeFriend, requestByUsername, type FoundPlayer } from "@/lib/social";
 import type { PlayerRef } from "./PlayerActions";
 import { useChallenge } from "./useChallenge";
@@ -40,7 +40,7 @@ export default function PlayerQuickActions({
   player: PlayerRef;
   /** Skips looking up whether they're a friend. */
   knownFriend?: boolean;
-  /** Offer friends a challenge: "only" in place of Remove and Report, "also" next to them. */
+  /** Offer friends a challenge: "only" in place of Remove and Report, "also" with those two behind a "…" button. */
   challenge?: "only" | "also";
   onReport: () => void;
   onRemoved?: () => void;
@@ -50,6 +50,7 @@ export default function PlayerQuickActions({
   const [error, setError] = useState<string | null>(null);
   const [relation, setRelation] = useState<Relation | null>(knownFriend ? "friend" : null);
   const [busy, setBusy] = useState(false);
+  const [showMore, setShowMore] = useState(false);
 
   useEffect(() => {
     if (knownFriend) return setRelation("friend");
@@ -109,13 +110,18 @@ export default function PlayerQuickActions({
   const locked = disabled || busy || duel.busy;
   const canChallenge = friend && !!challenge && duel.available;
   const problem = error ?? duel.error;
+  // Friends are rarely removed or reported, so the friends list tucks those away.
+  const tucked = friend && challenge === "also";
+  const manage = (
+    <>
+      {friend && <RemoveFriendButton player={player} disabled={locked} onRemove={remove} />}
+      <ReportButton player={player} onClick={onReport} />
+    </>
+  );
   return (
     <>
-      {!(canChallenge && challenge === "only") && (
-        <div className="relative z-[1] flex gap-1.5 mr-1.5">
-          {friend && <RemoveFriendButton player={player} disabled={locked} onRemove={remove} />}
-          <ReportButton player={player} onClick={onReport} />
-        </div>
+      {!tucked && !(canChallenge && challenge === "only") && (
+        <div className="relative z-[1] flex gap-1.5 mr-1.5">{manage}</div>
       )}
       {canChallenge && (
         <button
@@ -127,6 +133,21 @@ export default function PlayerQuickActions({
           <FiPlay size={16} className="fill-current" />
           Challenge
         </button>
+      )}
+      {tucked && (
+        <button
+          className={`relative z-[1] order-2 ml-1.5 flex h-11 w-9 flex-shrink-0 items-center justify-center rounded-2xl ${
+            showMore ? "bg-white/10 text-white" : "text-white/70"
+          }`}
+          onClick={() => setShowMore((shown) => !shown)}
+          aria-expanded={showMore}
+          aria-label={`More options for ${player.display_name}`}
+        >
+          <FiMoreHorizontal size={20} />
+        </button>
+      )}
+      {tucked && showMore && (
+        <div className="relative z-[1] order-3 flex w-full justify-end gap-1.5">{manage}</div>
       )}
       {!knownFriend && !friend && player.username && (
         <button
