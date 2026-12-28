@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "107788475829",
+    "project_id": "zaggle-868e4",
+    "storage_bucket": "zaggle-868e4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:107788475829:android:7d04459b755494fccc0dfc",
+        "android_client_info": {
+          "package_name": "com.tek19.zaggle"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCerier8Wz3B9azuUmFwMpqgfoJq0eNFI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
