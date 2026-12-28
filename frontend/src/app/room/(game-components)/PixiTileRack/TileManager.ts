@@ -1,17 +1,19 @@
 /**
- * Tile management for PixiTileRack.
+ * Tiles and the word being spelled, for PixiTileRack.
  *
- * Mobile-friendly interactions:
- * - TAP tile in rack → place in first slot
- * - TAP tile in slot → return to rack
- * - DRAG tile → drop on slot or return home
- * - FLICK UP → place in first slot
- * - FLICK DOWN → return to rack
+ * The word is an ordered list that always fills the slots from the left, so
+ * taking a letter out slides the rest over and there are never blanks.
+ *
+ * - TAP a tile in the rack → add it to the end of the word
+ * - TAP a tile in the word → back to the rack
+ * - DRAG a tile over the word → the letters part to show where it will go
+ * - DRAG a tile off the word, or FLICK it down → back to the rack
+ * - FLICK a tile up → add it to the end
  * On a computer, letters are typed (see typeLetter / backspace).
  */
 
 import * as PIXI from "pixi.js";
-import { Slot, SlotManager } from "./SlotManager";
+import { Point, SlotManager } from "./SlotManager";
 import { getLetterValue } from "@/utils/scoring";
 
 /** The page's display font (next/font hashes the family name, so read it from the DOM). */
@@ -23,33 +25,62 @@ function tileFont(): string {
 /** Wildcards look nothing like a letter: a star on purple, marked "ANY". */
 const WILD_FACE = "\u2605";
 
+/** A finger wobbles more than this many px only when it means to drag. */
+const DRAG_THRESHOLD = 8;
+/** px per ms, over the last moments of a drag. Faster is a flick, slower is placing. */
+const FLICK_SPEED = 0.7;
+const FLICK_WINDOW_MS = 100;
+const GLIDE_MS = 140;
+
+/** What just happened to the word. "arrange" is a letter put between others or moved. */
+export type WordChange = "add" | "remove" | "arrange" | "reset";
+
 export interface Tile {
+  /** Its pivot is the middle of the tile, so it grows in place when picked up. */
   container: PIXI.Container;
-  graphics: PIXI.Graphics;
   letterText: PIXI.Text;
-  pointsText: PIXI.Text;
   letter: string;
   /** For a wildcard: the letter the player typed it as. */
   as: string | null;
-  home: { x: number; y: number };
+  /** Top-left corner of its place in the rack. */
+  home: Point;
   homeIndex: number;
   /** Used in a word that was just played; replaced by the next hand. */
   spent: boolean;
-  slot: Slot | null;
+  /** Bumped by every new movement, so an older animation stops instead of fighting it. */
+  move: number;
+}
+
+interface Drag {
+  tile: Tile;
+  start: Point;
+  /** From the finger to the middle of the tile. */
+  offset: Point;
+  /** Past the threshold: the tile is off its spot and following the finger. */
+  lifted: boolean;
+  /** Where in the word it would land if let go now. */
+  gap: number | null;
+  trail: (Point & { t: number })[];
 }
 
 export interface TileManagerOptions {
   slotSize: number;
   tilesLayer: PIXI.Container;
   slotManager: SlotManager;
-  onWordChange?: (word: string) => void;
+  onWordChange?: (word: string, change: WordChange) => void;
+  /** A tile was picked up, placed or sent back by hand (for a light tap). */
+  onTouch?: () => void;
 }
 
 export class TileManager {
   private slotSize: number;
   private tilesLayer: PIXI.Container;
   private slotManager: SlotManager;
-  private onWordChange?: (word: string) => void;
+  private onWordChange?: TileManagerOptions["onWordChange"];
+  private onTouch?: () => void;
+  /** By pointer, so two thumbs can tap quickly without disturbing each other. */
+  private drags = new Map<number, Drag>();
+  private word: Tile[] = [];
 
   public tiles: Tile[] = [];
 
@@ -58,24 +89,14 @@ export class TileManager {
     this.tilesLayer = options.tilesLayer;
     this.slotManager = options.slotManager;
     this.onWordChange = options.onWordChange;
+    this.onTouch = options.onTouch;
   }
 
-  /**
-   * Create tiles for the given letters.
-   */
-  public createTiles(
-    letters: string[],
-    rackPositions: { x: number; y: number }[]
-  ): void {
-    // Clear existing tiles
-    this.clearTiles();
+  // ------------------------------------------------------------ dealing
 
-    // Create new tiles
-    for (let i = 0; i < letters.length; i++) {
-      const letter = letters[i].toUpperCase();
-      const home = rackPositions[i];
-      this.createTile(letter, home, i);
-    }
+  public createTiles(letters: string[], rackPositions: Point[]): void {
+    this.clearTiles();
+    letters.forEach((letter, i) => this.createTile(letter.toUpperCase(), rackPositions[i], i));
   }
 
   /**
@@ -83,15 +104,17 @@ export class TileManager {
    * new letters drop into the gaps the used ones left. Does nothing if the
    * letters haven't changed, so a word being spelled isn't disturbed.
    */
-  public updateHand(hand: string[], rackPositions: { x: number; y: number }[]): void {
+  public updateHand(hand: string[], rackPositions: Point[]): void {
     if (hand.length !== this.tiles.length) {
       this.createTiles(hand, rackPositions);
-      this.notifyWordChange();
+      this.notify("reset");
       return;
     }
     const incoming = hand.map((l) => l.toUpperCase());
     // Of two equal letters, keep the one that isn't in the word.
-    const rackFirst = this.tiles.filter((t) => !t.spent).sort((a, b) => Number(!!a.slot) - Number(!!b.slot));
+    const rackFirst = this.tiles
+      .filter((t) => !t.spent)
+      .sort((a, b) => Number(this.word.includes(a)) - Number(this.word.includes(b)));
     const kept: Tile[] = [];
     for (const tile of rackFirst) {
       const i = incoming.indexOf(tile.letter);
@@ -101,16 +124,11 @@ export class TileManager {
     }
     if (incoming.length === 0) return;
 
+    const moved = new Set(this.word.concat(this.cancelDrags()));
+    this.word = [];
     for (const tile of this.tiles) {
-      if (tile.slot) {
-        tile.slot.occupiedBy = null;
-        tile.slot = null;
-        if (kept.includes(tile)) this.sendHome(tile);
-      }
-      if (!kept.includes(tile)) {
-        this.tilesLayer.removeChild(tile.container);
-        tile.container.destroy({ children: true });
-      }
+      if (!kept.includes(tile)) this.destroyTile(tile);
+      else if (moved.has(tile)) this.sendHome(tile);
     }
     this.tiles = kept;
     const taken = new Set(kept.map((t) => t.homeIndex));
@@ -119,17 +137,43 @@ export class TileManager {
       const tile = this.createTile(letter, rackPositions[gaps[n]], gaps[n]);
       this.dropIn(tile, n * 45);
     });
-    this.notifyWordChange();
+    this.notify("reset");
+  }
+
+  /** The canvas changed size: put everything where it belongs, keeping the word. */
+  public relayout(slotSize: number, rackPositions: Point[]): void {
+    const word = this.word.map((t) => ({ home: t.homeIndex, as: t.as }));
+    this.cancelDrags();
+    if (slotSize !== this.slotSize) {
+      this.slotSize = slotSize;
+      const old = [...this.tiles].sort((a, b) => a.homeIndex - b.homeIndex);
+      this.createTiles(old.map((t) => t.letter), rackPositions);
+      this.tiles.forEach((t, i) => (t.spent = old[i].spent));
+      this.word = word.map(({ home, as }) => Object.assign(this.tiles[home], { as }));
+    }
+    for (const tile of this.tiles) {
+      tile.home = { ...rackPositions[tile.homeIndex] };
+      const i = this.word.indexOf(tile);
+      this.snap(tile, i < 0 ? tile.home : this.slotManager.slots[i]);
+    }
+    this.onWordChange?.(this.getWord(), "add");
   }
 
   /** The word was played: its tiles are used up, even if the next hand has the same letters. */
   public spendWord(): void {
-    for (const tile of this.tiles) if (tile.slot) tile.spent = true;
+    for (const tile of this.word) tile.spent = true;
   }
 
-  /** The letters as the player sees them, left to right. */
-  public lettersInOrder(): string[] {
-    return [...this.tiles].sort((a, b) => a.homeIndex - b.homeIndex).map((t) => t.letter);
+  // ------------------------------------------------------------ the word
+
+  /** What's spelled: a wildcard is "_" unless it was typed as a letter. */
+  public getWord(): string {
+    return this.word.map((t) => t.as ?? t.letter).join("");
+  }
+
+  /** The same tiles as getWord(), with "_" for every wildcard. */
+  public getTileLetters(): string {
+    return this.word.map((t) => t.letter).join("");
   }
 
   /**
@@ -137,420 +181,367 @@ export class TileManager {
    * it if there's no such tile left. "_" places a wildcard as itself.
    */
   public typeLetter(letter: string): boolean {
-    const slot = this.slotManager.firstAvailableSlot();
-    const free = this.tiles.filter((t) => !t.slot).sort((a, b) => a.homeIndex - b.homeIndex);
+    const held = this.held().map((d) => d.tile);
+    const free = this.tiles
+      .filter((t) => !this.word.includes(t) && !held.includes(t))
+      .sort((a, b) => a.homeIndex - b.homeIndex);
     const tile = free.find((t) => t.letter === letter) ?? free.find((t) => t.letter === "_");
-    if (!slot || !tile) return false;
+    if (!tile) return false;
     if (tile.letter === "_" && letter !== "_") tile.as = letter;
-    this.placeTileInSlot(tile, slot);
-    this.notifyWordChange();
+    this.insert(tile, this.word.length);
     return true;
   }
 
   /** Keyboard: take back the last tile of the word. */
   public backspace(): void {
-    const last = this.slotManager.slots.filter((s) => s.occupiedBy).pop();
-    if (!last) return;
-    const tile = last.occupiedBy as Tile;
-    last.occupiedBy = null;
-    tile.slot = null;
-    this.sendHome(tile);
-    this.notifyWordChange();
+    const last = this.word[this.word.length - 1];
+    if (last) this.remove(last);
+  }
+
+  public returnAllTilesHome(): void {
+    this.cancelDrags();
+    this.word = [];
+    for (const tile of this.tiles) this.sendHome(tile);
+    this.notify("reset");
   }
 
   /** Show which letters the wildcards in the word stand for (null: back to the star). */
   public showWildcards(spelled: string | null): void {
-    const placed = this.slotManager.getTilesInSlots() as Tile[];
     for (const tile of this.tiles) {
       if (tile.letter !== "_") continue;
-      const i = placed.indexOf(tile);
+      const i = this.word.indexOf(tile);
       tile.letterText.text = i < 0 ? WILD_FACE : tile.as ?? spelled?.[i] ?? WILD_FACE;
     }
+  }
+
+  public getSlotSize(): number {
+    return this.slotSize;
+  }
+
+  /** Where the first wildcard belongs right now, for the practice tips. */
+  public wildcardSpot(): Point | null {
+    const inWord = this.word.findIndex((t) => t.letter === "_");
+    if (inWord >= 0) return this.slotManager.slots[inWord];
+    return this.tiles.find((t) => t.letter === "_")?.home ?? null;
+  }
+
+  private insert(tile: Tile, index: number): void {
+    const from = this.word.indexOf(tile);
+    if (from >= 0) this.word.splice(from, 1);
+    const arranged = from >= 0 ? from !== index : index < this.word.length;
+    this.word.splice(index, 0, tile);
+    this.layoutWord();
+    this.notify(arranged ? "arrange" : "add");
+  }
+
+  private remove(tile: Tile): void {
+    const from = this.word.indexOf(tile);
+    if (from >= 0) this.word.splice(from, 1);
+    this.sendHome(tile);
+    this.layoutWord();
+    if (from >= 0) this.notify("remove");
+  }
+
+  private held(): Drag[] {
+    return Array.from(this.drags.values());
+  }
+
+  /** The word without tiles that are off following a finger. */
+  private resting(): Tile[] {
+    const lifted = new Set(this.held().filter((d) => d.lifted).map((d) => d.tile));
+    return this.word.filter((t) => !lifted.has(t));
+  }
+
+  private openGap(): number | null {
+    return this.held().find((d) => d.gap !== null)?.gap ?? null;
+  }
+
+  /** Slide the word's tiles into the slots from the left, leaving the open gap. */
+  private layoutWord(): void {
+    const gap = this.openGap();
+    this.resting().forEach((tile, i) => {
+      this.glide(tile, this.slotManager.slots[gap !== null && i >= gap ? i + 1 : i]);
+    });
+  }
+
+  private notify(change: WordChange): void {
+    this.onWordChange?.(this.getWord(), change);
+  }
+
+  // ------------------------------------------------------------ touch
+
+  private setupTileInteraction(tile: Tile): void {
+    const { container } = tile;
+    container.on("pointerdown", (e: PIXI.FederatedPointerEvent) => {
+      // A second finger on a tile that's already held doesn't count.
+      if (this.held().some((d) => d.tile === tile)) return;
+      const { x, y } = e.global;
+      // On a touch screen, carry the tile a little above the finger so it can be seen.
+      const lift = e.pointerType === "touch" ? this.slotSize * 0.35 : 0;
+      this.drags.set(e.pointerId, {
+        tile,
+        start: { x, y },
+        offset: { x: container.x - x, y: container.y - y - lift },
+        lifted: false,
+        gap: null,
+        trail: [{ x, y, t: performance.now() }],
+      });
+      container.zIndex = 100;
+      container.scale.set(1.08);
+    });
+    container.on("globalpointermove", (e: PIXI.FederatedPointerEvent) => {
+      const drag = this.drags.get(e.pointerId);
+      if (drag?.tile === tile) this.dragTo(drag, e.global);
+    });
+    const release = (e: PIXI.FederatedPointerEvent) => {
+      const drag = this.drags.get(e.pointerId);
+      if (drag?.tile === tile) this.drop(e.pointerId, drag, e.global);
+    };
+    container.on("pointerup", release);
+    container.on("pointerupoutside", release);
+  }
+
+  /** The system took the touch away (a call, a swipe from the edge): put the tile back. */
+  public cancelPointer(pointerId: number): void {
+    const drag = this.drags.get(pointerId);
+    if (!drag) return;
+    this.endDrag(pointerId, drag);
+    if (!this.word.includes(drag.tile)) this.sendHome(drag.tile);
+    this.layoutWord();
+  }
+
+  private dragTo(drag: Drag, { x, y }: Point): void {
+    drag.trail.push({ x, y, t: performance.now() });
+    if (drag.trail.length > 30) drag.trail.shift();
+    const { container } = drag.tile;
+    if (!drag.lifted) {
+      if (Math.hypot(x - drag.start.x, y - drag.start.y) <= DRAG_THRESHOLD) return;
+      drag.lifted = true;
+      drag.tile.move++; // stop any movement it was still finishing
+      container.alpha = 1;
+      container.scale.set(1.14);
+      this.layoutWord(); // the letters behind it close up
+    }
+    container.position.set(x + drag.offset.x, y + drag.offset.y);
+
+    // While flicking past, don't shove the word around.
+    let gap: number | null = null;
+    if (this.overWord(container)) {
+      const { vx, vy } = this.speed(drag);
+      if (drag.gap !== null || Math.hypot(vx, vy) < FLICK_SPEED) gap = this.gapAt(container.x);
+    }
+    if (gap !== drag.gap) {
+      drag.gap = gap;
+      this.layoutWord();
+    }
+  }
+
+  private drop(pointerId: number, drag: Drag, at: Point): void {
+    const { tile, lifted } = drag;
+    const wasInWord = this.word.includes(tile);
+    if (lifted) this.dragTo(drag, at);
+    const { gap } = drag;
+    const { vx, vy } = this.speed(drag);
+    const steep = Math.abs(vy) > Math.abs(vx);
+    const over = gap ?? (lifted && this.overWord(tile.container) ? this.gapAt(tile.container.x) : null);
+    this.endDrag(pointerId, drag);
+    this.onTouch?.();
+
+    if (!lifted) {
+      // A tap, however slow.
+      if (wasInWord) this.remove(tile);
+      else this.insert(tile, this.word.length);
+    } else if (wasInWord && steep && vy > FLICK_SPEED) {
+      this.remove(tile);
+    } else if (gap === null && steep && vy < -FLICK_SPEED) {
+      this.insert(tile, wasInWord ? this.word.indexOf(tile) : this.word.length);
+    } else if (over !== null) {
+      this.insert(tile, over);
+    } else {
+      this.remove(tile);
+    }
+  }
+
+  private endDrag(pointerId: number, { tile }: Drag): void {
+    this.drags.delete(pointerId);
+    tile.container.zIndex = 1;
+    tile.container.scale.set(1);
+  }
+
+  private cancelDrags(): Tile[] {
+    return Array.from(this.drags).map(([id, drag]) => {
+      this.endDrag(id, drag);
+      return drag.tile;
+    });
+  }
+
+  /** In or near the row of word slots. Forgiving above it, where there's nothing else to hit. */
+  private overWord({ y }: Point): boolean {
+    return y < this.slotManager.slots[0].y + this.slotSize * 1.5;
+  }
+
+  /** The place in the word for a tile held at x: after every letter whose middle is to its left. */
+  private gapAt(x: number): number {
+    const open = this.openGap();
+    const { slots } = this.slotManager;
+    return this.resting().filter((_, i) => {
+      const slot = slots[open !== null && i >= open ? i + 1 : i];
+      return slot.x + this.slotSize / 2 < x;
+    }).length;
+  }
+
+  /** px per ms over the last moments of the drag. */
+  private speed({ trail }: Drag): { vx: number; vy: number } {
+    const now = performance.now();
+    const recent = trail.filter((p) => now - p.t <= FLICK_WINDOW_MS);
+    if (recent.length < 2) return { vx: 0, vy: 0 };
+    const first = recent[0];
+    const last = recent[recent.length - 1];
+    const dt = Math.max(now - first.t, 8);
+    return { vx: (last.x - first.x) / dt, vy: (last.y - first.y) / dt };
+  }
+
+  // ------------------------------------------------------------ movement
+
+  private middle({ x, y }: Point): Point {
+    return { x: x + this.slotSize / 2, y: y + this.slotSize / 2 };
+  }
+
+  /** Runs `step` with 0 → 1 until it's done or the tile starts another movement. */
+  private animate(tile: Tile, ms: number, delay: number, step: (t: number) => void): void {
+    const move = ++tile.move;
+    const start = performance.now() + delay;
+    const frame = () => {
+      if (tile.container.destroyed || tile.move !== move) return;
+      const t = Math.min(Math.max((performance.now() - start) / ms, 0), 1);
+      step(t);
+      if (t < 1) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  private snap(tile: Tile, to: Point): void {
+    tile.move++;
+    const { x, y } = this.middle(to);
+    tile.container.position.set(x, y);
+    tile.container.alpha = 1;
+  }
+
+  private glide(tile: Tile, spot: Point): void {
+    const { container } = tile;
+    const from = { x: container.x, y: container.y };
+    const to = this.middle(spot);
+    container.alpha = 1;
+    this.animate(tile, GLIDE_MS, 0, (t) => {
+      const ease = 1 - (1 - t) * (1 - t);
+      container.position.set(from.x + (to.x - from.x) * ease, from.y + (to.y - from.y) * ease);
+    });
   }
 
   /** Back to the rack; a wildcard forgets the letter it was typed as. */
   private sendHome(tile: Tile): void {
     tile.as = null;
     if (tile.letter === "_") tile.letterText.text = WILD_FACE;
-    this.animateTo(tile.container, tile.home);
+    this.glide(tile, tile.home);
   }
 
   /** A freshly dealt tile falls into its place in the rack. */
   private dropIn(tile: Tile, delay: number): void {
     const { container } = tile;
-    const { y } = tile.home;
-    const start = performance.now() + delay;
+    const { y } = this.middle(tile.home);
     container.alpha = 0;
-    const animate = () => {
-      if (container.destroyed) return;
-      const t = Math.min(Math.max((performance.now() - start) / 220, 0), 1);
+    this.animate(tile, 220, delay, (t) => {
       container.alpha = t;
-      // Tapped or typed before it landed: let that movement win.
-      if (!tile.slot) container.y = y - this.slotSize * 0.7 * (1 - t) * (1 - t);
-      if (t < 1) requestAnimationFrame(animate);
-    };
-    requestAnimationFrame(animate);
+      container.y = y - this.slotSize * 0.7 * (1 - t) * (1 - t);
+    });
   }
 
-  /**
-   * Create a single tile.
-   */
-  private createTile(letter: string, home: { x: number; y: number }, homeIndex: number): Tile {
+  /** Invalid word feedback. */
+  public shakeTilesInSlots(): void {
+    this.word.forEach((tile, i) => {
+      const { x, y } = this.middle(this.slotManager.slots[i]);
+      this.animate(tile, 300, 0, (t) => {
+        tile.container.position.set(x + Math.sin(t * Math.PI * 6) * 6 * (1 - t), y);
+      });
+    });
+  }
+
+  // ------------------------------------------------------------ drawing
+
+  private createTile(letter: string, home: Point, homeIndex: number): Tile {
     const wild = letter === "_";
+    const size = this.slotSize;
     const container = new PIXI.Container();
 
-    // Tile background
     const graphics = new PIXI.Graphics();
-    const r = Math.round(this.slotSize * 0.22);
-    const lip = Math.max(3, Math.round(this.slotSize * 0.08));
+    const r = Math.round(size * 0.22);
+    const lip = Math.max(3, Math.round(size * 0.08));
     graphics
       // soft drop shadow
-      .roundRect(0, lip + 2, this.slotSize, this.slotSize, r)
+      .roundRect(0, lip + 2, size, size, r)
       .fill({ color: 0x000000, alpha: 0.35 })
       // 3D lip
-      .roundRect(0, lip, this.slotSize, this.slotSize, r)
+      .roundRect(0, lip, size, size, r)
       .fill({ color: wild ? 0x5b33c4 : 0xe6af69 })
       // face
-      .roundRect(0, 0, this.slotSize, this.slotSize, r)
+      .roundRect(0, 0, size, size, r)
       .fill({ color: wild ? 0x8b5cf6 : 0xfff6e4 });
 
-    // Main letter text style
-    const textStyle = new PIXI.TextStyle({
-      fontFamily: tileFont(),
-      fontSize: Math.round(this.slotSize * 0.52),
-      fontWeight: "900",
-      fill: wild ? 0xffffff : 0x24173e, // ink
+    const letterText = new PIXI.Text({
+      text: wild ? WILD_FACE : letter,
+      style: new PIXI.TextStyle({
+        fontFamily: tileFont(),
+        fontSize: Math.round(size * 0.52),
+        fontWeight: "900",
+        fill: wild ? 0xffffff : 0x24173e, // ink
+      }),
     });
-
-    // Letter text
-    const letterText = new PIXI.Text({ text: wild ? WILD_FACE : letter, style: textStyle });
     letterText.anchor.set(0.5);
-    letterText.x = this.slotSize / 2;
-    letterText.y = this.slotSize / 2 - (wild ? Math.round(this.slotSize * 0.08) : 2);
+    letterText.x = size / 2;
+    letterText.y = size / 2 - (wild ? Math.round(size * 0.08) : 2);
 
-    // Point value
-    const pointsStyle = new PIXI.TextStyle({
-      fontFamily: tileFont(),
-      fontSize: Math.round(this.slotSize * 0.2),
-      fontWeight: wild ? "900" : "700",
-      fill: wild ? 0xffffff : 0x655572,
-    });
-
-    const pointValue = getLetterValue(letter);
     const pointsText = new PIXI.Text({
-      text: wild ? "ANY" : pointValue.toString(),
-      style: pointsStyle,
+      text: wild ? "ANY" : getLetterValue(letter).toString(),
+      style: new PIXI.TextStyle({
+        fontFamily: tileFont(),
+        fontSize: Math.round(size * 0.2),
+        fontWeight: wild ? "900" : "700",
+        fill: wild ? 0xffffff : 0x655572,
+      }),
     });
     pointsText.anchor.set(wild ? 0.5 : 1, 1);
-    pointsText.x = wild ? this.slotSize / 2 : this.slotSize - 6;
-    pointsText.y = this.slotSize - 4;
+    pointsText.x = wild ? size / 2 : size - 6;
+    pointsText.y = size - 4;
 
     container.addChild(graphics, letterText, pointsText);
+    container.pivot.set(size / 2);
     container.cursor = "pointer";
     container.eventMode = "static";
     container.zIndex = 1;
-    container.position.set(home.x, home.y);
+    // Tiles are easy to hit: no dead space between them, and some slack above and below.
+    const side = this.slotManager.getSlotGap() / 2;
+    const slack = size * 0.25;
+    container.hitArea = new PIXI.Rectangle(-side, -slack, size + 2 * side, size + 2 * slack);
 
     this.tilesLayer.addChild(container);
 
-    const tile: Tile = {
-      container,
-      graphics,
-      letterText,
-      pointsText,
-      letter,
-      as: null,
-      home: { ...home },
-      homeIndex,
-      spent: false,
-      slot: null,
-    };
-
+    const tile: Tile = { container, letterText, letter, as: null, home: { ...home }, homeIndex, spent: false, move: 0 };
+    this.snap(tile, home);
     this.setupTileInteraction(tile);
     this.tiles.push(tile);
-
     return tile;
   }
 
-  /**
-   * Setup interactions for a tile.
-   */
-  private setupTileInteraction(tile: Tile): void {
-    const container = tile.container;
-    let dragging = false;
-    let dragStart = { x: 0, y: 0, time: 0 };
-    let dragOffset = { x: 0, y: 0 };
-    let hasMoved = false;
-
-    // Pointer down - start potential drag
-    container.on("pointerdown", (e: PIXI.FederatedPointerEvent) => {
-      dragging = true;
-      hasMoved = false;
-      container.zIndex = 100;
-
-      const pos = e.global;
-      dragStart = { x: pos.x, y: pos.y, time: performance.now() };
-      dragOffset = { x: pos.x - container.x, y: pos.y - container.y };
-
-      // Visual feedback
-      container.scale.set(1.1);
-    });
-
-    // Pointer move - drag
-    container.on("globalpointermove", (e: PIXI.FederatedPointerEvent) => {
-      if (!dragging) return;
-
-      const pos = e.global;
-      const dx = pos.x - dragStart.x;
-      const dy = pos.y - dragStart.y;
-
-      // Only start actual movement after threshold
-      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
-        hasMoved = true;
-        container.position.set(pos.x - dragOffset.x, pos.y - dragOffset.y);
-      }
-    });
-
-    // Pointer up - handle drop or tap
-    const handlePointerUp = (e: PIXI.FederatedPointerEvent) => {
-      if (!dragging) return;
-      dragging = false;
-      container.zIndex = 1;
-      container.scale.set(1);
-
-      const pos = e.global;
-      const dt = performance.now() - dragStart.time;
-      const dx = pos.x - dragStart.x;
-      const dy = pos.y - dragStart.y;
-
-      // Calculate velocity for flick detection
-      const vx = dt > 0 ? (dx / dt) * 1000 : 0;
-      const vy = dt > 0 ? (dy / dt) * 1000 : 0;
-
-      // FLICK UP - place in slot (negative Y = up)
-      if (vy < -400 && Math.abs(vy) > Math.abs(vx)) {
-        this.handleFlickUp(tile);
-        return;
-      }
-
-      // FLICK DOWN - return to rack
-      if (vy > 400 && Math.abs(vy) > Math.abs(vx)) {
-        this.handleFlickDown(tile);
-        return;
-      }
-
-      // TAP (no significant movement)
-      if (!hasMoved && dt < 300) {
-        this.handleTap(tile);
-        return;
-      }
-
-      // DRAG DROP - check if dropped on a slot
-      if (hasMoved) {
-        this.handleDragDrop(tile, container.x + this.slotSize / 2, container.y + this.slotSize / 2);
-      }
-    };
-
-    container.on("pointerup", handlePointerUp);
-    container.on("pointerupoutside", handlePointerUp);
+  private destroyTile(tile: Tile): void {
+    if (tile.container.destroyed) return;
+    this.tilesLayer.removeChild(tile.container);
+    tile.container.destroy({ children: true });
   }
 
-  /**
-   * Handle tap on tile - toggle between rack and slot.
-   */
-  private handleTap(tile: Tile): void {
-    if (tile.slot) {
-      // Tile is in slot - return to rack
-      tile.slot.occupiedBy = null;
-      tile.slot = null;
-      this.sendHome(tile);
-    } else {
-      // Tile is in rack - place in first available slot
-      const slot = this.slotManager.firstAvailableSlot();
-      if (slot) {
-        this.placeTileInSlot(tile, slot);
-      }
-    }
-    this.notifyWordChange();
-  }
-
-  /**
-   * Handle flick up - place in first available slot.
-   */
-  private handleFlickUp(tile: Tile): void {
-    // Release from current slot if any
-    if (tile.slot) {
-      tile.slot.occupiedBy = null;
-      tile.slot = null;
-    }
-
-    const slot = this.slotManager.firstAvailableSlot();
-    if (slot) {
-      this.placeTileInSlot(tile, slot);
-    } else {
-      this.sendHome(tile);
-    }
-    this.notifyWordChange();
-  }
-
-  /**
-   * Handle flick down - return to rack.
-   */
-  private handleFlickDown(tile: Tile): void {
-    if (tile.slot) {
-      tile.slot.occupiedBy = null;
-      tile.slot = null;
-    }
-    this.sendHome(tile);
-    this.notifyWordChange();
-  }
-
-  /**
-   * Handle drag drop - place in slot or return home.
-   */
-  private handleDragDrop(tile: Tile, x: number, y: number): void {
-    // Release from current slot if any
-    if (tile.slot) {
-      tile.slot.occupiedBy = null;
-      tile.slot = null;
-    }
-
-    // Check if dropped on an empty slot
-    const slot = this.slotManager.hitTestSlot(x, y);
-    if (slot && !slot.occupiedBy) {
-      this.placeTileInSlot(tile, slot);
-    } else {
-      // Return to rack
-      this.sendHome(tile);
-    }
-    this.notifyWordChange();
-  }
-
-  /**
-   * Place a tile in a slot.
-   */
-  private placeTileInSlot(tile: Tile, slot: Slot): void {
-    slot.occupiedBy = tile;
-    tile.slot = slot;
-    this.animateTo(tile.container, { x: slot.x, y: slot.y });
-  }
-
-  /**
-   * Animate container to position.
-   */
-  private animateTo(
-    container: PIXI.Container,
-    to: { x: number; y: number }
-  ): void {
-    const from = { x: container.x, y: container.y };
-    const duration = 150;
-    const start = performance.now();
-
-    const animate = () => {
-      if (!container || container.destroyed) return;
-
-      const elapsed = performance.now() - start;
-      const t = Math.min(elapsed / duration, 1);
-
-      // Ease out quad
-      const ease = 1 - (1 - t) * (1 - t);
-
-      container.x = from.x + (to.x - from.x) * ease;
-      container.y = from.y + (to.y - from.y) * ease;
-
-      if (t < 1) {
-        requestAnimationFrame(animate);
-      }
-    };
-
-    requestAnimationFrame(animate);
-  }
-
-  /**
-   * Return all tiles to their home positions.
-   */
-  public returnAllTilesHome(): void {
-    for (const tile of this.tiles) {
-      if (tile.slot) {
-        tile.slot.occupiedBy = null;
-        tile.slot = null;
-      }
-      this.sendHome(tile);
-    }
-    this.notifyWordChange();
-  }
-
-  /**
-   * Shake tiles in slots (invalid word feedback).
-   */
-  public shakeTilesInSlots(): void {
-    const tilesInSlots = this.slotManager.getTilesInSlots();
-    for (const tile of tilesInSlots) {
-      this.shake(tile.container);
-    }
-  }
-
-  /**
-   * Shake animation.
-   */
-  private shake(container: PIXI.Container): void {
-    const originalX = container.x;
-    const duration = 300;
-    const start = performance.now();
-
-    const animate = () => {
-      if (!container || container.destroyed) return;
-
-      const elapsed = performance.now() - start;
-      const t = elapsed / duration;
-
-      if (t < 1) {
-        const decay = 1 - t;
-        const offset = Math.sin(t * Math.PI * 6) * 6 * decay;
-        container.x = originalX + offset;
-        requestAnimationFrame(animate);
-      } else {
-        container.x = originalX;
-      }
-    };
-
-    requestAnimationFrame(animate);
-  }
-
-  /**
-   * Clear all tiles.
-   */
-  public clearTiles(): void {
-    for (const tile of this.tiles) {
-      if (tile.container && !tile.container.destroyed) {
-        this.tilesLayer.removeChild(tile.container);
-        tile.container.destroy({ children: true });
-      }
-    }
+  private clearTiles(): void {
+    this.drags.clear();
+    this.word = [];
+    for (const tile of this.tiles) this.destroyTile(tile);
     this.tiles = [];
-  }
-
-  /**
-   * Update dimensions.
-   */
-  public updateDimensions(slotSize: number): void {
-    this.slotSize = slotSize;
-  }
-
-  /**
-   * Notify word change.
-   */
-  private notifyWordChange(): void {
-    if (this.onWordChange) {
-      const word = this.slotManager.getWord();
-      this.onWordChange(word);
-    }
-  }
-
-  /**
-   * Get the current word.
-   */
-  public getWord(): string {
-    return this.slotManager.getWord();
   }
 }

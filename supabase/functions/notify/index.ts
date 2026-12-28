@@ -8,6 +8,10 @@
 //   PLAYER (Authorization: their token):  { action: "nudge", friend_id }
 //     Nudge a friend who hasn't played today. One per friend per day,
 //     behind the nudges flag.
+//   PLAYER:  { action: "room_invite", code, friend_id? }
+//     Invite one friend, or all of them, to the game room the player is in.
+//     Friends with the app open hear about it from the database; this adds a
+//     push for everyone else. Behind the room_invites flag.
 //
 // iOS devices are reached through APNs directly (token-based auth, .p8 key);
 // Android devices through Firebase Cloud Messaging (HTTP v1, service account).
@@ -39,6 +43,7 @@ interface Message {
   title: string;
   body: string;
   url: string; // in-app route to open on tap
+  ttl?: number; // seconds to keep trying a phone that's offline; default is up to the push service
 }
 
 // ------------------------------------------------------------ JWT helpers
@@ -104,6 +109,7 @@ async function sendApns(admin: SupabaseClient, d: Device, m: Message): Promise<s
         "apns-push-type": "alert",
         "apns-priority": "10",
         "content-type": "application/json",
+        ...(m.ttl ? { "apns-expiration": String(Math.floor(Date.now() / 1000) + m.ttl) } : {}),
       },
       body: JSON.stringify({ aps: { alert: { title: m.title, body: m.body }, sound: "default" }, url: m.url }),
     });
@@ -180,7 +186,7 @@ async function sendFcm(admin: SupabaseClient, d: Device, m: Message): Promise<st
         token: d.token,
         notification: { title: m.title, body: m.body },
         data: { url: m.url },
-        android: { priority: "high" },
+        android: { priority: "high", ...(m.ttl ? { ttl: `${m.ttl}s` } : {}) },
       },
     }),
   });
@@ -256,7 +262,7 @@ Deno.serve(async (req) => {
 
   const url = Deno.env.get("SUPABASE_URL")!;
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const body = (await req.json().catch(() => ({}))) as { action?: string; friend_id?: string };
+  const body = (await req.json().catch(() => ({}))) as { action?: string; friend_id?: string; code?: string };
 
   // ---- hourly reminders (pg_cron)
   const sentSecret = req.headers.get("x-cron-secret");
@@ -284,7 +290,7 @@ Deno.serve(async (req) => {
     return json({ daily, streaks }, daily && streaks ? 200 : 500);
   }
 
-  // ---- nudge (signed-in player)
+  // ---- everything else comes from a signed-in player
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) return json({ error: "Not signed in" }, 401);
   const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -293,6 +299,29 @@ Deno.serve(async (req) => {
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: "Not signed in" }, 401);
 
+  // ---- game room invitations
+  if (body.action === "room_invite" && /^[A-Z]{4}$/.test(body.code ?? "")) {
+    const { data, error } = await admin.rpc("claim_room_invites", {
+      p_from: user.id,
+      p_code: body.code,
+      p_to: body.friend_id ?? null,
+    });
+    if (error) {
+      console.error("claim_room_invites failed:", error);
+      return json({ error: "Couldn't invite" }, 500);
+    }
+    const invites = (data ?? []) as { user_id: string | null; result: string; from_name: string | null; tokens: Device[] }[];
+    // The invitation is already saved, so a push that fails doesn't undo it.
+    await sendAll(admin, invites.flatMap((i) => i.tokens), {
+      title: `💌 A letter from ${invites[0]?.from_name ?? "a friend"}`,
+      body: `You're invited to a live Zaggle round. Room ${body.code} is open!`,
+      url: `/room?code=${body.code}`,
+      ttl: 5 * 60, // a phone that comes back later has probably missed the round
+    });
+    return json({ invites: invites.map(({ user_id, result }) => ({ user_id, result })) });
+  }
+
+  // ---- nudge
   if (body.action !== "nudge" || !body.friend_id) return json({ error: "Unknown action" }, 400);
   const { data: claim, error } = await admin.rpc("claim_nudge", { p_from: user.id, p_to: body.friend_id });
   if (error) {

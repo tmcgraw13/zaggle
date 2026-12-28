@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FiArrowRight, FiBookOpen, FiHelpCircle, FiUser, FiUsers, FiX, FiZap } from "react-icons/fi";
 import Logo from "@/components/Logo";
 import AccountButton from "@/components/AccountButton";
@@ -13,6 +14,7 @@ import ChallengeCard from "@/components/ChallengeCard";
 import { NewYearCountdown, NewYearGreeting } from "@/components/NewYearTheme";
 import NavLinks from "@/components/social/NavLinks";
 import { useFlags } from "@/lib/flags";
+import { hasPracticed } from "@/lib/practice";
 import { getLetterValue } from "@/utils/scoring";
 import PlayerIcon from "./room/(game-components)/PlayerIcon";
 
@@ -24,6 +26,8 @@ export default function GameDashboard() {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [stats, setStats] = useState<PersonalStats | null>(null);
   const ready = status === "ready";
+  const router = useRouter();
+  const [toPractice, setToPractice] = useState(false);
 
   useEffect(() => {
     const saved = loadStats();
@@ -35,9 +39,17 @@ export default function GameDashboard() {
     setPanel((current) => current === "host" ? "room" : current === "sign-in" ? null : current);
   }, [ready]);
 
+  // A brand-new account starts in the practice round, unless they already tried
+  // it as a guest. Guests and returning players stay here.
+  const welcomeNewPlayer = () => {
+    if (!flags.practice_round || hasPracticed()) return;
+    setToPractice(true);
+    router.replace("/practice");
+  };
+
   // The server doesn't know this device's session. Keep the guest menu and
   // valley out of the initial HTML until we know which home screen to show.
-  if (status === "loading" || !flags.loaded) {
+  if (status === "loading" || !flags.loaded || toPractice) {
     return (
       <div className="title-loading" role="status">
         <span className="sr-only">Loading Zaggle…</span>
@@ -117,7 +129,7 @@ export default function GameDashboard() {
 
       {(panel || status === "needs-profile") && (
         <MenuDialog close={status === "needs-profile" ? undefined : () => setPanel(null)}>
-          {status === "needs-profile" ? <SignIn /> : panel === "help" ? (
+          {status === "needs-profile" ? <SignIn onNewPlayer={welcomeNewPlayer} /> : panel === "help" ? (
             <div>
               <h2 className="text-2xl font-black">How to play</h2>
               <p className="mt-1 text-sm text-violet-200">Score as many points as you can in 60 seconds.</p>

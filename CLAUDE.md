@@ -98,6 +98,8 @@ the migration is broken: fix it.
 - Deployment steps: `docs/DEPLOY.md`.
 
 ## Rooms and the App Build
+- Browser icons live in `frontend/public/`, not `src/app/`: Next caches `app/favicon.ico` in its build
+  and keeps serving the old one. `make icons` writes them; bump `?v=` in `layout.tsx` when they change.
 - Live rooms run on Supabase: lobby RPCs (`create_room`, `join_room`,
   `room_state`, ...), the `room-play` Edge Function for starting rounds and
   scoring, and a private Realtime channel `room:ABCD` that says "changed"
@@ -106,6 +108,11 @@ the migration is broken: fix it.
   challenge in `supabase/functions/_shared/game.ts`, and mirrored in
   `frontend/src/lib/gameRules.ts` so words score instantly on screen. The server's answer
   wins, but change both files together or players will see corrections mid-round.
+- Friends are invited to rooms through `notify` (`room_invite`, one friend or all), which calls
+  `claim_room_invites`; an open app hears about it, and about the room closing, on the private channel `invites:<user id>`. Flag: `room_invites`.
+- Sound effects are lists of notes in `frontend/src/services/soundService.ts`. Browsers and Android play them with
+  Web Audio; the iPhone app plays them in `ios/App/App/GameSoundPlugin.swift`, because iOS mutes Web Audio in
+  silent mode. A new sound needs only the TypeScript, but change how a note is played in both.
 - Every round in every room gets a brand-new letter sequence, made when it starts.
 - Wildcards are `_` in hands and lowercase letters in stored words (`CaT`); they score 0.
 - Badges are awarded by the database (`public.player_badges`); their names and icons are

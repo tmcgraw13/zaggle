@@ -173,16 +173,21 @@ export default function DailyPage() {
     );
   }
 
+  const refreshFriends = () => {
+    social.reload();
+    refresh();
+  };
+
   return (
     <div ref={top} className="max-w-md mx-auto px-4 pb-16 pt-5 space-y-5">
-      {social.data?.invitation && <InviteBanner data={social.data} refresh={() => { social.reload(); refresh(); }} />}
+      {social.data?.invitation && <InviteBanner data={social.data} refresh={refreshFriends} />}
       {social.failed && <button className="btn-ghost w-full" onClick={social.reload}>Retry friend comparison</button>}
       {phase === "done" ? (
-        <Results social={social} daily={daily} friends={friendsToday} />
+        <Results social={social} daily={daily} friends={friendsToday} refreshFriends={refreshFriends} />
       ) : !daily.available ? (
         <NotReady />
       ) : (
-        <Intro social={social} invite={invite} daily={daily} friends={friendsToday} onStart={begin} starting={starting} />
+        <Intro social={social} invite={invite} daily={daily} friends={friendsToday} refreshFriends={refreshFriends} onStart={begin} starting={starting} />
       )}
       {error && <p className="text-rose-400 text-sm text-center">{error}</p>}
     </div>
@@ -316,11 +321,13 @@ function Intro({
   invite,
   daily,
   friends,
+  refreshFriends,
   onStart,
   starting,
 }: {
   daily: DailyStatus;
   friends: LeaderRow[];
+  refreshFriends: () => void;
   social: ReturnType<typeof useDailyFriends>;
   invite: string | null;
   onStart: () => void;
@@ -370,7 +377,7 @@ function Intro({
           <h2 className="label">
             Friends today {played.length > 0 && <span className="text-white/40">· {played.length} played</span>}
           </h2>
-          <LeaderList rows={friends} pendingLabel="not played yet" pendingAction={nudge} />
+          <LeaderList friendsList onChanged={refreshFriends} rows={friends} pendingLabel="not played yet" pendingAction={nudge} />
         </section>
       ) : (
         <Link href="/friends" className="btn-ghost w-full">
@@ -392,7 +399,7 @@ function Rule({ n, text, wild }: { n: React.ReactNode; text: string; wild?: bool
   );
 }
 
-function Results({ daily, friends, social }: { daily: DailyStatus; friends: LeaderRow[]; social: ReturnType<typeof useDailyFriends> }) {
+function Results({ daily, friends, social, refreshFriends }: { refreshFriends: () => void; daily: DailyStatus; friends: LeaderRow[]; social: ReturnType<typeof useDailyFriends> }) {
   const { profile } = useAuth();
   const nudge = useNudge();
   const flags = useFlags();
@@ -450,7 +457,7 @@ function Results({ daily, friends, social }: { daily: DailyStatus; friends: Lead
       <section className="space-y-2">
         <h2 className="label">You vs friends today</h2>
         {friends.length > 1 ? (
-          <LeaderList rows={friends} pendingLabel="not played yet" pendingAction={nudge} />
+          <LeaderList friendsList onChanged={refreshFriends} rows={friends} pendingLabel="not played yet" pendingAction={nudge} />
         ) : (
           <Link href="/friends" className="btn-grape w-full">
             <FiUsers size={16} /> Add friends to compare scores

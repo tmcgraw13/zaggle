@@ -40,6 +40,14 @@ export interface FriendRequest {
 
 export type RequestResult = "sent" | "accepted" | "already_friends" | "self" | "not_found";
 
+export const REQUEST_RESULT_TEXT: Record<RequestResult, string> = {
+  sent: "Request sent. They'll see it next time they open Zaggle.",
+  accepted: "You're friends now!",
+  already_friends: "You're already friends.",
+  self: "That's you!",
+  not_found: "No player with that username.",
+};
+
 /** A suggestion while adding a friend. */
 export interface FoundPlayer {
   user_id: string;

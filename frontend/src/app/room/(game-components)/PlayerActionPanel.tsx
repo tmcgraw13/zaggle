@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { FiShuffle, FiVolume2, FiVolumeX, FiList, FiX } from "react-icons/fi";
-import Sheet from "@/components/Sheet";
+import { FiShuffle, FiVolume2, FiVolumeX } from "react-icons/fi";
 import NextLetters from "@/components/NextLetters";
 import { roomEngine, type GameEngine } from "./engines";
 import { Player } from "@/models/player";
 import CountdownTimer from "@/components/CountdownTimer";
 import PixiTileRack, { type PixiTileRackRef, type RackBand } from "./PixiTileRack";
+import type { WordChange } from "./PixiTileRack/TileManager";
 import { calculatePoints, formatPoints } from "@/utils/scoring";
 import { COMBO_WINDOW_MS, FREE_SHUFFLE_MAX_WORDS, SHUFFLE_PENALTY, difficultyBonus, loadDictionary, predictPlay, type Dictionary } from "@/lib/gameRules";
 import type { PlayResult } from "./engines";
@@ -26,9 +26,6 @@ interface ScorePopup {
   big: boolean;
 }
 
-// Three 44px buttons, their gaps, and a little air.
-const TOOLS_COLUMN_HEIGHT = 160;
-
 interface PlayerActionPanelProps {
   player: Player;
   gameCode: string;
@@ -43,6 +40,10 @@ interface PlayerActionPanelProps {
   onWord?: (play: { combo: number; usedWildcard: boolean }) => void;
   /** Practice can advance its tip after a successful tap on Shuffle. */
   onShuffle?: () => void;
+  /** Practice: keep a wildcard on the rack while the tip about it is showing. */
+  needsWildcard?: boolean;
+  /** Practice follows along while a word is being spelled. */
+  onSpell?: (word: string, isValid: boolean, change: WordChange) => void;
   /** Shown between the word slots and the tiles (the live scores); told how many px high that space is. */
   aside?: (height: number) => React.ReactNode;
 }
@@ -54,15 +55,16 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   engine,
   timeUpNote = "Tallying scores…",
   untimed = false,
+  needsWildcard = false,
   onWord,
   onShuffle,
+  onSpell,
   aside,
 }) => {
   const eng = useMemo(() => engine ?? roomEngine(gameCode), [engine, gameCode]);
   const [message, setMessage] = useState<string>("");
   const [current_player, setPlayer] = useState<Player>(player);
   const [error, setError] = useState<string | null>(null);
-  const [showHistory, setShowHistory] = useState(false);
   const [dictionary, setDictionary] = useState<Dictionary | null>(null);
   const [dictionaryLoaded, setDictionaryLoaded] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -95,7 +97,6 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
     playerRef.current = next;
     setPlayer(next);
   }, []);
-  const history = current_player.words ?? current_player.word_history.map((word) => ({ word, points: calculatePoints(word) }));
   const wordCount = useMemo(
     () => (dictionary && current_player.hand?.length ? dictionary.count(current_player.hand) : null),
     [dictionary, current_player.hand]
@@ -357,8 +358,19 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   );
 
   // The last word's points stay up until the next word is started.
-  const handleWordChange = useCallback((word: string) => {
+  const handleWordChange = useCallback((word: string, isValid: boolean, change: WordChange) => {
     if (word.length === 1) setMessage("");
+    onSpell?.(word, isValid, change);
+  }, [onSpell]);
+
+  // While a round is on screen nothing can be selected by a stray long press or
+  // drag, and room invitations wait (see globals.css).
+  useEffect(() => {
+    document.documentElement.dataset.playing = "";
+    window.getSelection()?.removeAllRanges();
+    return () => {
+      delete document.documentElement.dataset.playing;
+    };
   }, []);
 
   // A new round hands us a fresh player.
@@ -394,6 +406,19 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
     performShuffle();
   }, [wordCount, isTimeUp, isShuffling, performShuffle]);
 
+  const lacksWildcard = needsWildcard && !current_player.hand?.includes("_");
+  useEffect(() => {
+    if (!lacksWildcard || isShuffling) return;
+    let gone = false;
+    // After any word still being confirmed, so the engine's hand is up to date.
+    queue.current.then(() => {
+      if (!gone && eng.dealWildcard) commit(eng.dealWildcard());
+    });
+    return () => {
+      gone = true;
+    };
+  }, [lacksWildcard, isShuffling, eng, commit]);
+
   if (!dictionaryLoaded) {
     return (
       <div className="h-full flex items-center justify-center overflow-hidden">
@@ -411,7 +436,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
       <div className="round-hud w-full max-w-xl mx-auto px-4 pt-2">
         <div className="glass !rounded-[1.75rem] flex items-center gap-3 pl-2 pr-4 py-2">
           {/* Timer */}
-          <div className="w-14 h-14 flex-shrink-0">
+          <div data-tour="timer" className="w-14 h-14 flex-shrink-0">
             {untimed ? (
               <span
                 className="w-full h-full rounded-full border-4 border-white/10 flex items-center justify-center text-2xl font-black text-white/60"
@@ -447,7 +472,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
             )}
 
             {wordCount !== null && (
-              <div className="flex items-center gap-1.5 mt-0.5">
+              <div data-tour="count" className="flex w-fit items-center gap-1.5 mt-0.5">
                 <span
                   className={`text-[11px] font-semibold ${
                     wordCount === 0 ? "text-rose-400 animate-pulse" : "text-white/65"
@@ -476,7 +501,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
 
         {/* Combo meter */}
         <div className="h-9 px-2 flex items-center gap-3">
-        <div className="flex-1 min-w-0 flex items-center gap-2">
+        <div data-tour="combo" className="flex-1 min-w-0 flex items-center gap-2">
           {combo >= 2 ? (
             <>
               <span
@@ -576,19 +601,19 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
           onWordChange={handleWordChange}
           disabled={isSubmitting || isShuffling || isTimeUp}
           onBandChange={setBand}
+          tour={untimed}
         />
         {/* Floats between the word slots and the tiles, so it never covers either. */}
         {band && (
           <div className="pointer-events-none absolute inset-x-0" style={{ top: band.top, height: band.height }}>
             {aside?.(band.height)}
-            {/* Side tools: shuffle, sound, history. In a row when there's no room for a column. */}
+            {/* Side tools: shuffle above sound. The rack always leaves room for this column (TOOLS_SPACE). */}
             <div
-              className={`round-tools absolute right-3 lg:right-[calc(50%-22rem)] top-1/2 -translate-y-1/2 z-20 flex gap-2 pointer-events-auto ${
-                band.height >= TOOLS_COLUMN_HEIGHT ? "flex-col" : "flex-row"
-              }`}
+              className="round-tools absolute right-3 lg:right-[calc(50%-22rem)] top-1/2 -translate-y-1/2 z-20 flex flex-col gap-2 pointer-events-auto"
             >
               {wordCount !== null && wordCount > 0 && !isTimeUp && (
                 <button
+                  data-tour="shuffle"
                   onClick={performShuffle}
                   disabled={isShuffling}
                   className={`icon-btn relative w-11 h-11 disabled:opacity-50 ${
@@ -604,26 +629,13 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
                 </button>
               )}
               <button
+                data-tour="sound"
                 onClick={toggleMute}
                 className="icon-btn w-11 h-11"
                 aria-label={muted ? "Unmute sounds" : "Mute sounds"}
                 title={muted ? "Unmute" : "Mute"}
               >
                 {muted ? <FiVolumeX size={18} /> : <FiVolume2 size={18} />}
-              </button>
-              <button
-                type="button"
-                className="icon-btn w-11 h-11 relative"
-                onClick={() => setShowHistory(true)}
-                aria-label="Show word history"
-                title="Your words"
-              >
-                <FiList size={18} />
-                {history.length > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-zap text-ink text-[10px] font-black flex items-center justify-center">
-                    {history.length}
-                  </span>
-                )}
               </button>
             </div>
           </div>
@@ -638,40 +650,6 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
             <p className="text-white/70 font-semibold">{timeUpNote}</p>
           </div>
         </div>
-      )}
-
-      {/* Word history sheet */}
-      {showHistory && (
-        <Sheet onClose={() => setShowHistory(false)}>
-          <div className="flex items-center justify-between px-6 pt-4 pb-2">
-            <h2 className="text-xl font-black">Your words</h2>
-            <button
-              type="button"
-              className="icon-btn w-9 h-9"
-              onClick={() => setShowHistory(false)}
-              aria-label="Close"
-            >
-              <FiX size={18} />
-            </button>
-          </div>
-          <div className="px-6 pb-6 pt-2">
-            {history.length === 0 ? (
-              <p className="text-white/65 text-center py-10 font-semibold">No words yet. Get spelling!</p>
-            ) : (
-              <div className="space-y-2">
-                {history.map(({ word, points }, index) => (
-                  <div
-                    key={index}
-                    className="flex justify-between items-center bg-white/[0.04] border border-white/[0.06] rounded-2xl px-4 py-3"
-                  >
-                    <span className="font-black tracking-[0.12em]">{word.toUpperCase()}</span>
-                    <span className="text-zap font-black tabular-nums">{points}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </Sheet>
       )}
     </div>
   );

@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { LeaderRow } from "@/lib/social";
 import BadgeButtons from "./BadgeButtons";
 import PlayerActions from "./PlayerActions";
-import { AddFriendButton, ReportButton, SideSlot } from "./PlayerQuickActions";
+import PlayerQuickActions from "./PlayerQuickActions";
 import { useRowSwipe } from "./useRowSwipe";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -19,7 +19,7 @@ export default function LeaderList({
   secondary,
   pendingAction,
   empty = "Nobody here yet.",
-  canOpen,
+  friendsList = false,
   onChanged,
 }: {
   rows: LeaderRow[];
@@ -29,19 +29,16 @@ export default function LeaderList({
   /** Shown instead of pendingLabel on rows of players who haven't played (e.g. a nudge button). */
   pendingAction?: (row: LeaderRow) => React.ReactNode;
   empty?: string;
-  /** Rows that narrow to show Report on the left and Add friend on the right when tapped or swiped left. None by default: friends have theirs on the Friends page. */
-  canOpen?: (row: LeaderRow) => boolean;
-  /** Called after the player blocks someone from this list. */
+  friendsList?: boolean;
+  /** Refresh after blocking or removing a friend. */
   onChanged?: () => void;
 }) {
   // The row showing its buttons, and the player whose report / block sheet is open.
   const [openId, setOpenId] = useState<string | null>(null);
   const [reporting, setReporting] = useState<LeaderRow | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const swipe = useRowSwipe();
   const show = (id: string | null) => {
     if (id === openId) return;
-    setError(null);
     setOpenId(id);
   };
   const toggle = (id: string) => show(openId === id ? null : id);
@@ -56,22 +53,25 @@ export default function LeaderList({
         // A gap before the caller's row when they're outside the top 50.
         const gap = i > 0 && r.rank - rows[i - 1].rank > 1;
         const sub = secondary?.(r);
-        const openable = !r.is_me && !!canOpen?.(r);
+        const openable = !r.is_me;
         const open = openable && openId === r.user_id;
         return (
           <li key={r.user_id}>
             {gap && <div className="text-center text-white/25 text-xs font-bold py-1">• • •</div>}
             <div
-              className={`flex ${openable ? "touch-pan-y" : ""}`}
+              className={`flex flex-wrap gap-y-2 ${openable ? "touch-pan-y" : ""}`}
               {...(openable ? swipe(() => show(r.user_id), () => open && show(null)) : {})}
             >
-            {openable && (
-              <SideSlot side="left" open={open}>
-                <ReportButton player={r} onClick={() => setReporting(r)} />
-              </SideSlot>
+            {open && (
+              <PlayerQuickActions
+                player={r}
+                friendsList={friendsList}
+                onReport={() => setReporting(r)}
+                onRemoved={() => { show(null); onChanged?.(); }}
+              />
             )}
             <div
-              className={`flex-1 min-w-0 flex items-center gap-2 rounded-2xl px-3 max-[380px]:gap-1 max-[380px]:px-2 py-2.5 border ${
+              className={`flex-1 min-w-0 flex items-center ${open ? "order-1 min-[400px]:mr-1.5 max-[399px]:-order-1 max-[399px]:flex-none max-[399px]:w-full" : ""} gap-2 rounded-2xl px-3 max-[380px]:gap-1 max-[380px]:px-2 py-2.5 border ${
                 r.is_me ? "bg-zap/10 border-zap/40" : "bg-white/[0.04] border-white/[0.06]"
               } ${pending && !pendingAction ? "opacity-85" : ""}`}
             >
@@ -121,13 +121,7 @@ export default function LeaderList({
                 )}
               </span>
             </div>
-            {openable && (
-              <SideSlot side="right" open={open && !!r.username}>
-                <AddFriendButton player={r} onError={setError} />
-              </SideSlot>
-            )}
             </div>
-            {open && error && <p className="pt-1.5 text-center text-sm text-rose-400" role="alert">{error}</p>}
           </li>
         );
       })}

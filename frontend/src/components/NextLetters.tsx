@@ -2,7 +2,7 @@
 export default function NextLetters({ letters }: { letters: string[] }) {
   const preview = letters.slice(0, 3);
   return (
-    <div className="flex items-center gap-1 flex-shrink-0" role="img"
+    <div className="flex items-center gap-1 flex-shrink-0" role="img" data-tour="next"
       aria-label={`Next letters: ${preview.join(", ").replace(/_/g, "wildcard")}`}>
       <span className="text-[10px] font-black uppercase tracking-[0.14em] text-white/65 mr-0.5">Next</span>
       {preview.map((letter, i) => (

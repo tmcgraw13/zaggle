@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { FiBookOpen, FiChevronDown } from "react-icons/fi";
 import type { Player } from "@/models/player";
 import { leaveRoom, resetRoom, roomPlay, toLocalTime, type RoomPlayer, type RoomState } from "@/lib/rooms";
 import { useFlags } from "@/lib/flags";
@@ -13,6 +14,7 @@ import PlayerActionPanel from "./PlayerActionPanel";
 import RoundCountdown from "./RoundCountdown";
 import GameEndModal from "./GameEndModal";
 import Leaderboard from "./Leaderboard";
+import "../lobby.css";
 
 interface GameRoomProps {
   room: RoomState;
@@ -41,7 +43,6 @@ function scoreRows(height: number, players: number): number {
 function GameRoom({ room, onEditProfile }: GameRoomProps) {
   const router = useRouter();
   const meRow = room.players.find((p) => p.is_me);
-  const players = useMemo(() => room.players.map((p) => toPlayer(p)), [room.players]);
   // Memoized: the live scores re-rank (and drop their highlight) whenever this changes.
   const racers = useMemo(() => room.players.filter((p) => p.in_round).map((p) => toPlayer(p)), [room.players]);
   const isHost = !!meRow?.is_host;
@@ -88,22 +89,31 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
   }, [isHost, canStart, playing, room.code, room.round]);
 
   const inRound = playing && room.me.in_round;
+  const waitingForPlayer = isHost && !playing && !canStart;
 
   return (
     <div className="h-full overflow-hidden">
       {/* Lobby, or a round you joined too late for */}
       {(room.status === "lobby" || (playing && !inRound)) && (
-        <div className="h-full flex flex-col">
-          <div className="flex-1 overflow-y-auto no-scrollbar px-5 pt-4 pb-6">
-            <div className="max-w-sm mx-auto space-y-6">
-              <GameSharePanel gameCode={room.code}>
-                {(invite) => players.length > 0 && (
-                  <PlayersInLobby players={players} onInvite={invite} currentPlayer={myName} onEditProfile={onEditProfile} />
+        <div className="lobby h-full flex flex-col">
+          <div className="lobby-scroll flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-6">
+            <div className="max-w-md mx-auto flex flex-col gap-5">
+              <GameSharePanel gameCode={room.code} players={room.players}>
+                {(invite) => (
+                  <PlayersInLobby
+                    players={room.players}
+                    onInvite={waitingForPlayer ? invite : undefined}
+                    onEditProfile={onEditProfile}
+                  />
                 )}
               </GameSharePanel>
-              <details className="glass !rounded-2xl p-4 text-sm">
-                <summary className="font-bold cursor-pointer">How to play a live round</summary>
-                <ul className="mt-3 text-white/75 list-disc pl-4 space-y-2">
+              <details className="group text-sm text-violet-100">
+                <summary className="flex items-center gap-2.5 font-semibold cursor-pointer px-1 py-3">
+                  <FiBookOpen size={17} className="text-violet-300" />
+                  How to play a live round
+                  <FiChevronDown size={18} className="ml-auto transition-transform group-open:rotate-180" />
+                </summary>
+                <ul className="mt-1 text-white/80 list-disc pl-5 space-y-2">
                   <li>Everyone starts with the same seven letters. Score the most points in 60 seconds to win.</li>
                   <li>Tap, drag or type to spell words of 3+ letters. US and UK spellings are accepted.</li>
                   <li>The ★ stands for any letter and scores zero.</li>
@@ -114,19 +124,19 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
               </details>
             </div>
           </div>
-          <div className="px-5 pt-3 pb-5" style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}>
-            <div className="max-w-sm mx-auto">
+          {!waitingForPlayer && (
+            <div className="lobby-footer w-full max-w-[30rem] mx-auto px-4 pt-3 pb-5">
               {playing ? (
-                <p className="text-center text-white/50 font-semibold py-4 animate-pulse">
+                <p role="status" className="text-center text-violet-100 font-semibold py-3">
                   A round is in progress. You&apos;ll play in the next one.
                 </p>
               ) : isHost ? (
-                <GameStartButton roomCode={room.code} canStart={canStart} />
+                <GameStartButton roomCode={room.code} />
               ) : (
-                <p className="text-center text-white/50 font-semibold py-4 animate-pulse">Waiting for the host to start…</p>
+                <p role="status" className="text-center text-violet-100 font-semibold py-3">Waiting for the host to start…</p>
               )}
             </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -139,7 +149,7 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
             gameCode={room.code}
             startTime={startTime}
             aside={(height) =>
-              players.length > 1 && (
+              room.players.length > 1 && (
                 <div className="race-scores absolute left-2 lg:left-[calc(50%-26rem)] top-1/2 -translate-y-1/2 z-40 w-32 max-w-[calc(100%-10.5rem)]">
                   <Leaderboard
                     players={racers}

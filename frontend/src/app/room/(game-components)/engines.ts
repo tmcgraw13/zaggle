@@ -30,6 +30,8 @@ export interface GameEngine {
   /** The server's current state, after a request that may or may not have arrived. */
   sync(player: Player): Promise<Player>;
   timeUp(): void;
+  /** Practice only: swap a tile for a wildcard, so the wildcard tip has one to point at. */
+  dealWildcard?(): Player;
 }
 
 const TIMEOUT_MS = 8000;
@@ -171,5 +173,9 @@ export function practiceEngine(dict: Dictionary, first: Player, letters: string[
     },
     sync: async () => state,
     timeUp: () => {},
+    dealWildcard() {
+      if (!state.hand.includes("_")) state = { ...state, hand: [...state.hand.slice(0, -1), "_"] };
+      return state;
+    },
   };
 }

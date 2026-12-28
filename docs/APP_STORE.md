@@ -44,7 +44,7 @@ FRIENDS AND LEADERBOARDS
 • Build a streak, rack up daily and weekly wins, and nudge friends who haven't played yet
 
 PLAY LIVE
-• Start a room and share the code, and race friends in real time
+• Start a room, invite friends or share the code, and race in real time
 • Keep score: your win rate and head-to-head record against every rival
 
 COLLECT CHARACTERS
@@ -80,7 +80,7 @@ Apple's tiers are now 4+, 9+, 13+, 16+ and 18+. Suggested answers:
 - Parental controls, age assurance: **No**
 - Unrestricted web access: **No**
 - User-generated content: **Yes** (player names, shown to other players)
-- Messaging and chat: **No** (nudges are fixed messages)
+- Messaging and chat: **No** (nudges and room invitations are fixed messages)
 - Social media: **No** (friends and leaderboards, no feed or posts). Read
   Apple's definition on the page before answering; a yes means at least 13+.
 - Advertising: **No**

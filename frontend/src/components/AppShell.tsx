@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import Navbar from "./Navbar";
 import { AuthProvider } from "./auth/AuthProvider";
 import { OnlineProvider } from "./social/OnlineProvider";
+import RoomInviteLetter from "./social/RoomInviteLetter";
 import NewYearTheme from "./NewYearTheme";
 import { FlagsProvider } from "@/lib/flags";
 import { usePurchaseRecovery } from "@/lib/store";
@@ -44,6 +45,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           >
             {children}
           </main>
+          <RoomInviteLetter />
         </OnlineProvider>
       </FlagsProvider>
     </AuthProvider>

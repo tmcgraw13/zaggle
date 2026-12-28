@@ -9,6 +9,17 @@ const outfit = Outfit({ subsets: ["latin"], variable: "--font-display", display:
 export const metadata: Metadata = {
   title: "Zaggle - Word Game",
   description: "Fast-paced multiplayer word game. Create words, score points, beat your friends!",
+  // Served from public/, not src/app: Next bakes app/favicon.ico into its build
+  // cache and keeps serving the old one after it changes. Bump the version when
+  // the icon changes, because browsers hold on to favicons too.
+  icons: {
+    icon: [
+      { url: "/favicon.ico?v=2", sizes: "16x16 32x32 48x48" },
+      { url: "/favicon.svg?v=2", type: "image/svg+xml", sizes: "any" },
+    ],
+    apple: { url: "/icon-180.png?v=2", sizes: "180x180" },
+  },
+  manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",

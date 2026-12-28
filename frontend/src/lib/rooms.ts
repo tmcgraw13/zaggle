@@ -5,6 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabase } from "./supabase";
 import type { IconType } from "@/utils/randomIcon";
 
+/** Matches join_room and claim_room_invites. */
+export const ROOM_CAPACITY = 10;
+
 export interface RoomPlayer {
   user_id: string;
   display_name: string;
@@ -109,6 +112,9 @@ export function useRoom(code: string, enabled: boolean) {
 
   useEffect(() => {
     if (!enabled || !code) return;
+    // An accepted invitation can go straight from one room to another.
+    setState(null);
+    setProblem(null);
     const supabase = getSupabase();
     let cancelled = false;
     let channel: ReturnType<typeof supabase.channel> | null = null;

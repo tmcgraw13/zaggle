@@ -1,0 +1,213 @@
+.lobby {
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+[data-theme="valley"] .lobby {
+  background: linear-gradient(#171431 5%, #110e27e0 55%, #100d26a8);
+}
+.lobby summary::-webkit-details-marker { display: none; }
+
+/* Keep the moon beside the tiles, with the cabin and water visible below. */
+.lobby-scene {
+  position: relative;
+  overflow: hidden;
+  height: clamp(228px, min(35vh, 76vw), 310px);
+  border: 1px solid #8c78bd;
+  border-radius: 24px;
+  background: #211d46 url(/valley.png) center / 124% 100% no-repeat;
+  image-rendering: pixelated;
+  box-shadow: 0 4px #130e2b, 0 8px 18px #08051d59;
+}
+.lobby-scene-compact { height: clamp(184px, 25vh, 228px); }
+
+.lobby-code {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  margin: clamp(14px, 2.5vh, 24px) auto 0;
+  font-size: clamp(28px, min(9.3vw, 4.7vh), 42px);
+  font-weight: 900;
+  line-height: 1;
+  border-radius: 12px;
+  transition: transform .15s;
+}
+.lobby-code:active { transform: scale(.96); }
+.lobby-code-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .2em;
+  text-indent: .2em;
+  color: #fcf1ff;
+  text-shadow: 0 2px #170f3c;
+}
+.lobby-code-label::before, .lobby-code-label::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: #ffdf93;
+  clip-path: polygon(50% 0, 65% 35%, 100% 50%, 65% 65%, 50% 100%, 35% 65%, 0 50%, 35% 35%);
+}
+.lobby-copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 110px;
+  height: 32px;
+  margin-top: 16px;
+  font-size: 13px;
+  font-weight: 650;
+  background: #171236cc;
+  border: 1px solid #ffffff54;
+  border-radius: 20px;
+}
+.lobby-code:hover .lobby-copy { background: #31205c; }
+.lobby-news {
+  position: absolute;
+  top: clamp(14px, 2.5vh, 24px);
+  left: 50%;
+  transform: translate(-50%, calc(-50% + 6px));
+  min-width: 172px;
+  text-align: center;
+  max-width: 90%;
+  padding: 4px 18px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border-radius: 20px;
+  background: #251852;
+  font-size: 14px;
+  font-weight: bold;
+  pointer-events: none;
+}
+.lobby-news:empty { padding: 0; }
+
+.pier {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: flex-end;
+  height: 30%;
+  padding: 0 10% 4%;
+  background: url(/lobby-pier.svg) center bottom / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.pier-place { flex: 1; min-width: 0; animation: pier-arrive .5s ease-out; }
+.pier-stroll {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 6px;
+}
+.pier-character {
+  position: relative;
+  width: min(100%, clamp(44px, 7.5vh, 68px));
+  aspect-ratio: 1;
+}
+.pier-character::before {
+  content: "";
+  position: absolute;
+  inset: 86% 0 -3%;
+  border-radius: 50%;
+  background: #160e32ad;
+}
+.pier-character img { position: relative; }
+.pier-name {
+  max-width: 92%;
+  padding: 2px 9px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  background: #17102fe8;
+}
+/* With three or more players, the full width is reserved for the characters. */
+.pier-walking { --stride: 13%; --delay: 0s; }
+.pier-place:only-child { --stride: 25%; }
+.pier-place:nth-child(2) { --delay: 1.6s; }
+.pier-walking .pier-name { max-width: 72%; }
+.pier-walking .pier-stroll { animation: pier-walk 11s var(--delay) infinite; }
+.pier-walking .pier-character img { animation: pier-steps 11s var(--delay) infinite; }
+@keyframes pier-arrive {
+  from { opacity: 0; transform: translateY(-14px) scale(.8); }
+  65% { transform: translateY(3px); }
+}
+@keyframes pier-walk {
+  0%, 10%, 100% { transform: translateX(0); }
+  23%, 39% { transform: translateX(var(--stride)); }
+  65%, 87% { transform: translateX(calc(-1 * var(--stride))); }
+}
+@keyframes pier-steps {
+  0%, 10%, 14%, 18%, 23%, 38%, 87%, 91%, 95%, 100% { transform: scaleX(1); }
+  12%, 16%, 20%, 89%, 93%, 97% { transform: translateY(-3px); }
+  39%, 43%, 47%, 51%, 55%, 59%, 63%, 65%, 86% { transform: scaleX(-1); }
+  41%, 45%, 49%, 53%, 57%, 61% { transform: translateY(-3px) scaleX(-1); }
+}
+
+.lobby-actions {
+  margin-top: 16px;
+  padding-bottom: 4px;
+}
+.lobby-actions button {
+  width: 100%;
+  height: 50px;
+  padding: 0 6px;
+}
+.lobby-player {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 18px;
+  background: linear-gradient(110deg, #352961, #1c1b3a);
+  border: 1px solid #51467a;
+}
+button.lobby-player:active { transform: scale(.98); }
+.lobby-avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  padding: 3px;
+  border-radius: 12px;
+  image-rendering: pixelated;
+  background: #b29af633;
+}
+.lobby-vacancy {
+  color: #e4dcff;
+  background: #1b183566;
+  border: 1px dashed #76689c;
+}
+.lobby-vacancy .lobby-avatar { background: #a68bfe21; color: #c5afff; }
+@media (max-width: 359px) {
+  .lobby-player { gap: 7px; padding: 9px; }
+}
+@media (max-height: 710px) {
+  .lobby-scroll { padding-block: 10px; }
+  .lobby-scroll > div { gap: 12px; }
+  .lobby-code { margin-top: 13px; }
+  .lobby-code-label { margin-bottom: 9px; }
+  .lobby-copy { margin-top: 12px; height: 28px; }
+  .lobby-actions { margin-top: 12px; }
+  .lobby-actions button { height: 44px; }
+  .lobby-player { padding-block: 8px; }
+  .lobby-footer { padding-block: 10px 14px; }
+  .lobby-footer button { padding-block: 12px; }
+}
+@media (max-height: 610px) {
+  .lobby-scene:not(.lobby-scene-compact) { height: 204px; }
+  .lobby-scroll > div { gap: 8px; }
+  .lobby-scroll section > h2 { margin-bottom: 6px; }
+  .lobby-player { padding-block: 5px; }
+  .lobby-avatar { width: 40px; height: 40px; }
+  .lobby-actions { margin-top: 8px; }
+}

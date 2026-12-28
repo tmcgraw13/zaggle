@@ -2,7 +2,7 @@
 export const PRACTICE_HAND = "CATSERN".split("");
 export const PRACTICE_LETTERS = "_LODIPEHMAGSTUR_BEANDLIKOTEWISRAFNE_COTYDALEMPURISH".split("");
 
-/** Whether this device has been through (or skipped) the practice round. */
+/** Whether this device has opened the practice round. New accounts are taken there if not. */
 const KEY = "zaggle:practiced";
 
 export function hasPracticed(): boolean {

@@ -6,7 +6,7 @@
  * Layout:
  * - Word slots at TOP
  * - Letter tiles at BOTTOM
- * - Flick up to place, tap to return
+ * - Tap or flick up to place, tap to return, drag between letters to insert
  * - On a computer: type, Enter to play, Backspace / Esc to undo
  */
 
@@ -20,20 +20,25 @@ import React, {
 } from "react";
 import * as PIXI from "pixi.js";
 import { SlotManager } from "./SlotManager";
-import { TileManager } from "./TileManager";
+import { TileManager, type WordChange } from "./TileManager";
 import { calculatePoints } from "@/utils/scoring";
 import { resolveWord } from "@/lib/gameRules";
+import { buzz } from "@/lib/haptics";
 
 export interface PixiTileRackProps {
   hand: string[];
   /** Null if the word list couldn't load: any 3+ letters can be sent for the server to check. */
   dictionary: Set<string> | null;
   onWordSubmit: (word: string) => void;
-  onWordChange?: (word: string, isValid: boolean, points: number) => void;
+  onWordChange?: (word: string, isValid: boolean, change: WordChange) => void;
   disabled?: boolean;
   /** Where the free space between the word slots and the tiles is, for things that float over the rack. */
   onBandChange?: (band: RackBand) => void;
+  /** Mark the slots, tiles and wildcard with data-tour, so practice tips can point at them. */
+  tour?: boolean;
 }
+
+type Box = { left: number; top: number; width: number; height: number };
 
 /** In px, from the top of the rack. */
 export interface RackBand {
@@ -53,12 +58,13 @@ const TILES = 7;
 const GAP = 0.15; // of a tile
 const SIDE_MARGIN = 8;
 const MAX_TILE = 60;
+/** Kept free between the two rows: two stacked 44px buttons, their gap, and the shuffle's cost tag. */
+const TOOLS_SPACE = 108;
 
 /** The biggest tile that lets a full row fit, however narrow the screen (iPhone Display Zoom is 320px). */
 function getTileSize(width: number, availableHeight: number): number {
   const fits = Math.floor((width - 2 * SIDE_MARGIN) / (TILES + (TILES - 1) * GAP));
-  // Reserve space between both rows for the 44px tools and the cost tag.
-  const vertical = Math.floor((availableHeight - 64) / 2);
+  const vertical = Math.floor((availableHeight - TOOLS_SPACE) / 2);
   return Math.max(16, Math.min(MAX_TILE, fits, vertical));
 }
 
@@ -70,7 +76,7 @@ function useHasKeyboard(): boolean {
 }
 
 const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
-  ({ hand, dictionary, onWordSubmit, onWordChange, disabled = false, onBandChange }, ref) => {
+  ({ hand, dictionary, onWordSubmit, onWordChange, disabled = false, onBandChange, tour = false }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const barRef = useRef<HTMLDivElement>(null);
     const onBandChangeRef = useRef(onBandChange);
@@ -87,15 +93,12 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
     const handRef = useRef(hand);
     handRef.current = hand;
 
+    // Empties the word; the tile manager reports it like any other change.
+    const clearWord = useCallback(() => tileManagerRef.current?.returnAllTilesHome(), []);
+
     // Expose methods to parent via ref
     useImperativeHandle(ref, () => ({
-      clearWord: () => {
-        tileManagerRef.current?.returnAllTilesHome();
-        slotManagerRef.current?.clearSlots();
-        setCurrentWord("");
-        setIsValidWord(false);
-        setPoints(0);
-      },
+      clearWord,
       spendWord: () => tileManagerRef.current?.spendWord(),
       shakeInvalidWord: () => {
         tileManagerRef.current?.shakeTilesInSlots();
@@ -107,13 +110,35 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
       getWord: () => {
         return tileManagerRef.current?.getWord() || "";
       },
-    }));
+    }), [clearWord]);
+
+    // Where things are on the canvas, for the practice tips.
+    const [marks, setMarks] = useState<Record<string, Box>>({});
+    const tourRef = useRef(tour);
+    tourRef.current = tour;
+    const updateMarks = useCallback(() => {
+      const slots = slotManagerRef.current;
+      const tiles = tileManagerRef.current;
+      if (!tourRef.current || !slots?.slots.length || !tiles) return;
+      const size = tiles.getSlotSize();
+      const row = (spots: { x: number; y: number }[]): Box => ({
+        left: spots[0].x,
+        top: spots[0].y,
+        width: spots[spots.length - 1].x + size - spots[0].x,
+        height: size,
+      });
+      const next: Record<string, Box> = { slots: row(slots.slots), rack: row(slots.getRackPositions(slots.slots.length)) };
+      const wild = tiles.wildcardSpot();
+      if (wild) next.wild = row([wild]);
+      setMarks(next);
+    }, []);
 
     // Handle word change from tile manager
     const handleWordChange = useCallback(
-      (word: string) => {
+      (word: string, change: WordChange) => {
         setCurrentWord(word);
-        const tiles = slotManagerRef.current?.getTileLetters() ?? "";
+        updateMarks();
+        const tiles = tileManagerRef.current?.getTileLetters() ?? "";
         const showPreview = (spelled: string | null) => {
           tileManagerRef.current?.showWildcards(spelled);
           setPreview(
@@ -129,7 +154,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
           setIsValidWord(false);
           setPoints(0);
           slotManagerRef.current?.setValidationState("neutral");
-          onWordChange?.(word, false, 0);
+          onWordChange?.(word, false, change);
           return;
         }
 
@@ -137,7 +162,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
           setIsValidWord(false);
           setPoints(0);
           slotManagerRef.current?.setValidationState("short");
-          onWordChange?.(word, false, 0);
+          onWordChange?.(word, false, change);
           return;
         }
 
@@ -151,9 +176,9 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         setPoints(wordPoints);
 
         slotManagerRef.current?.setValidationState(valid ? "valid" : "invalid");
-        onWordChange?.(word, valid, wordPoints);
+        onWordChange?.(word, valid, change);
       },
-      [dictionary, onWordChange]
+      [dictionary, onWordChange, updateMarks]
     );
 
     // The stage lives for the whole round. Keep input validation in sync
@@ -184,7 +209,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         const bar = barRef.current?.offsetHeight ?? 176;
         const roomy = { top: 20, bottom: bar + 4 };
         const between = height - roomy.top - roomy.bottom - 2 * tileSize;
-        return between < 80 ? { top: 6, bottom: bar - 5 } : roomy;
+        return between < TOOLS_SPACE ? { top: 6, bottom: bar - 5 } : roomy;
       };
       const reportBand = (height: number, tileSize: number) => {
         const { top, bottom } = rowPadding(height, tileSize);
@@ -249,7 +274,8 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
           slotSize: SLOT_SIZE,
           tilesLayer,
           slotManager,
-          onWordChange: (word) => latestChange.current(word),
+          onWordChange: (word, change) => latestChange.current(word, change),
+          onTouch: () => buzz("key"),
         });
 
         tileManagerRef.current = tileManager;
@@ -260,6 +286,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
           tileManager.createTiles(dealt, slotManager.getRackPositions(dealt.length));
         }
         reportBand(height, SLOT_SIZE);
+        updateMarks();
         handleResize(); // in case the space changed while Pixi was starting
       };
 
@@ -292,10 +319,8 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         }
 
         if (tileManagerRef.current && slotManagerRef.current) {
-          tileManagerRef.current.updateDimensions(SLOT_SIZE);
-          const letters = tileManagerRef.current.lettersInOrder();
-          tileManagerRef.current.createTiles(letters, slotManagerRef.current.getRackPositions(letters.length));
-          latestChange.current("");
+          const count = tileManagerRef.current.tiles.length;
+          tileManagerRef.current.relayout(SLOT_SIZE, slotManagerRef.current.getRackPositions(count));
         }
       };
 
@@ -305,9 +330,14 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
       observer.observe(container);
       if (barRef.current) observer.observe(barRef.current);
 
+      // Pixi doesn't report a touch the system takes over, which would leave a tile stuck in the air.
+      const onCancel = (e: PointerEvent) => tileManagerRef.current?.cancelPointer(e.pointerId);
+      window.addEventListener("pointercancel", onCancel);
+
       return () => {
         mounted = false;
         observer.disconnect();
+        window.removeEventListener("pointercancel", onCancel);
         if (appRef.current) {
           appRef.current.destroy(true, { children: true });
           appRef.current = null;
@@ -315,30 +345,21 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
         slotManagerRef.current = null;
         tileManagerRef.current = null;
       };
-    }, []);
+    }, [updateMarks]);
 
     // Update tiles when hand changes
     useEffect(() => {
       if (!tileManagerRef.current || !slotManagerRef.current) return;
 
       tileManagerRef.current.updateHand(hand, slotManagerRef.current.getRackPositions(hand.length));
-    }, [hand]);
+      updateMarks();
+    }, [hand, updateMarks]);
 
     // Handle submit button click
     const handleSubmit = useCallback(() => {
       if (!isValidWord || disabled) return;
       onWordSubmit(currentWord);
     }, [currentWord, isValidWord, disabled, onWordSubmit]);
-
-    // Handle clear button click
-    const handleClear = useCallback(() => {
-      tileManagerRef.current?.returnAllTilesHome();
-      slotManagerRef.current?.clearSlots();
-      setCurrentWord("");
-      setIsValidWord(false);
-      setPoints(0);
-      slotManagerRef.current?.setValidationState("neutral");
-    }, []);
 
     // Typing, for players on a computer.
     useEffect(() => {
@@ -361,7 +382,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
           e.preventDefault();
           tiles.backspace();
         } else if (e.key === "Escape") {
-          handleClear();
+          clearWord();
         } else if (!e.repeat && !disabled && /^[a-z]$/i.test(e.key)) {
           tiles.typeLetter(e.key.toUpperCase());
         } else if (!e.repeat && !disabled && ["*", "?", "_"].includes(e.key)) {
@@ -371,7 +392,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
       };
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
-    }, [currentWord, isValidWord, disabled, handleSubmit, handleClear]);
+    }, [currentWord, isValidWord, disabled, handleSubmit, clearWord]);
 
     return (
       <>
@@ -380,7 +401,11 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
           ref={containerRef}
           className="w-full h-full"
           style={{ touchAction: "none" }}
+          onContextMenu={(e) => e.preventDefault()}
         />
+        {tour && Object.entries(marks).map(([name, box]) => (
+          <div key={name} data-tour={name} aria-hidden className="pointer-events-none absolute" style={box} />
+        ))}
 
         {/* Fixed bottom bar - always visible */}
         <div
@@ -414,7 +439,7 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
               </>
             ) : (
               <span className="text-white/65 text-sm font-semibold">
-                {hasKeyboard ? "Type a word, then press Enter" : "Tap or flick tiles up to spell"}
+                {hasKeyboard ? "Type a word, then press Enter" : "Tap letters to spell. Drag to move them"}
               </span>
             )}
           </div>
@@ -422,13 +447,14 @@ const PixiTileRack = forwardRef<PixiTileRackRef, PixiTileRackProps>(
           {/* Actions */}
           <div className="flex justify-center gap-3 px-5 pb-5 max-w-md mx-auto">
             <button
-              onClick={handleClear}
+              onClick={clearWord}
               disabled={currentWord.length === 0}
               className="btn-ghost flex-1 py-3.5"
             >
               Clear
             </button>
             <button
+              data-tour="play"
               onClick={handleSubmit}
               disabled={!isValidWord || disabled}
               className="btn-zap flex-[2] py-3.5 text-lg"

@@ -22,10 +22,11 @@ function friendlyError(err: unknown): string {
 /**
  * Phone sign-in: number → 6-digit code → (first time only) name + character.
  * Renders whichever step the player is on, based on auth status.
+ * `onNewPlayer` runs once, when someone finishes creating their account.
  */
-export default function SignIn({ subtitle }: { subtitle?: string }) {
+export default function SignIn({ subtitle, onNewPlayer }: { subtitle?: string; onNewPlayer?: () => void }) {
   const { status } = useAuth();
-  if (status === "needs-profile") return <ProfileStep />;
+  if (status === "needs-profile") return <ProfileStep onNewPlayer={onNewPlayer} />;
   return <PhoneSteps subtitle={subtitle} />;
 }
 
@@ -186,7 +187,7 @@ function PhoneSteps({ subtitle }: { subtitle?: string }) {
   );
 }
 
-function ProfileStep() {
+function ProfileStep({ onNewPlayer }: { onNewPlayer?: () => void }) {
   const { saveProfile, profile } = useAuth();
   const returning = !!profile; // signed up before usernames existed
   const [name, setName] = useState(profile?.display_name ?? "");
@@ -207,6 +208,7 @@ function ProfileStep() {
     setError(null);
     try {
       await saveProfile(name, icon, handle);
+      if (!returning) onNewPlayer?.();
     } catch (err) {
       setError(profileErrorMessage(err));
       setBusy(false);

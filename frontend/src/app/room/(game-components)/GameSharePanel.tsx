@@ -3,16 +3,23 @@
 import { useEffect, useState } from "react";
 import { copyText, inviteUrl, shareInviteText } from "@/lib/invite";
 import { useAuth } from "@/components/auth/AuthProvider";
-import { FiCopy, FiCheck, FiShare2 } from "react-icons/fi";
+import { useFlags } from "@/lib/flags";
+import { ROOM_CAPACITY, type RoomPlayer } from "@/lib/rooms";
+import InviteFriends from "./InviteFriends";
+import WaitingRoom from "./WaitingRoom";
+import { FiCopy, FiCheck, FiShare2, FiUserPlus } from "react-icons/fi";
 
 interface GameSharePanelProps {
   gameCode: string;
+  players: RoomPlayer[];
   children: (invite: () => void) => React.ReactNode;
 }
 
-const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode, children }) => {
+const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode, players, children }) => {
   const { profile } = useAuth();
   const [copied, setCopied] = useState<"code" | "invite" | null>(null);
+  const fromApp = useFlags().room_invites;
+  const [inviting, setInviting] = useState(false);
   const [manual, setManual] = useState("");
 
   useEffect(() => {
@@ -41,45 +48,73 @@ const GameSharePanel: React.FC<GameSharePanelProps> = ({ gameCode, children }) =
     const result = await shareInviteText(text);
     if (result === "copied") setCopied("invite");
     if (result === "manual") setManual(text);
+    return result;
   };
 
   return (
     <>
-      <div className="text-center">
-        <span className="label">Room code</span>
-        <button
-          onClick={copyCode}
-          className="inline-flex gap-2 active:scale-95 transition"
-          aria-label={`Room code ${gameCode}. Tap to copy`}
-        >
-          {gameCode.split("").map((ch, i) => (
-            <span
-              key={i}
-              className="ztile w-14 h-14 text-3xl animate-tile-drop"
-              style={{ animationDelay: `${i * 60}ms` }}
-            >
-              {ch}
+      <div>
+        <div className={`lobby-scene ${fromApp ? "" : "lobby-scene-compact"}`}>
+          <button
+            type="button"
+            onClick={copyCode}
+            className="lobby-code"
+            aria-label={`Room code ${gameCode}. Copy code`}
+          >
+            <span className="lobby-code-label">Room code</span>
+            <span className="flex gap-1.5">
+              {gameCode.split("").map((ch, i) => (
+                <span
+                  key={i}
+                  className="logo-key animate-tile-drop"
+                  style={{ animationDelay: `${i * 60}ms` }}
+                >
+                  {ch}
+                </span>
+              ))}
             </span>
-          ))}
-        </button>
-
-        <div className="flex gap-2 mt-6 max-w-xs mx-auto">
-          <button onClick={copyCode} className="flex-1 btn-ghost py-3 !px-2 text-sm">
-            {copied === "code" ? <FiCheck size={16} /> : <FiCopy size={16} />}
-            {copied === "code" ? "Copied" : "Copy code"}
+            <span className="lobby-copy" role="status">
+              {copied === "code" ? <FiCheck size={14} /> : <FiCopy size={14} />}
+              {copied === "code" ? "Copied!" : "Copy code"}
+            </span>
           </button>
-          <button onClick={handleInvite} className="flex-1 btn-zap py-3 !px-2 text-sm">
-            {copied === "invite" ? <FiCheck size={16} /> : <FiShare2 size={16} />}
-            {copied === "invite" ? "Copied" : "Invite"}
-          </button>
+          {fromApp && <WaitingRoom key={gameCode} players={players} />}
         </div>
+
+        {players.length < ROOM_CAPACITY && (
+          <div className="lobby-actions">
+            {fromApp ? (
+              <button onClick={() => setInviting(true)} className={players.length < 2 ? "btn-zap" : "btn-grape"}>
+                <FiUserPlus size={19} /> Invite friends
+              </button>
+            ) : (
+              <button onClick={handleInvite} className="btn-zap">
+                {copied === "invite" ? <FiCheck size={17} /> : <FiShare2 size={17} />}
+                {copied === "invite" ? "Copied!" : "Share link"}
+              </button>
+            )}
+          </div>
+        )}
 
         {manual && (
           <textarea readOnly aria-label="Copy this invitation" className="field mt-3 !text-sm" rows={manual === gameCode ? 1 : 5}
             onFocus={(e) => e.currentTarget.select()} value={manual} />
         )}
       </div>
-      {children(handleInvite)}
+      {children(fromApp ? () => setInviting(true) : handleInvite)}
+      {fromApp && (
+        <InviteFriends
+          gameCode={gameCode}
+          open={inviting}
+          onClose={() => setInviting(false)}
+          here={players.map((p) => p.user_id)}
+          onShareLink={async () => {
+            // If the link has to be copied by hand, it's shown behind this sheet.
+            if ((await handleInvite()) === "manual") setInviting(false);
+          }}
+          shareLabel={copied === "invite" ? "Copied. Paste it in a text" : "Send them an invite link"}
+        />
+      )}
     </>
   );
 };

@@ -1,8 +1,8 @@
 import { Haptics, ImpactStyle, NotificationType } from "@capacitor/haptics";
 import { isNativeApp } from "./platform";
 
-/** Light tap for a normal word; celebratory buzz for big moments. */
-export function buzz(kind: "tap" | "big" | "error") {
+/** Light tap for a letter or a normal word; celebratory buzz for big moments. */
+export function buzz(kind: "key" | "tap" | "big" | "error") {
   if (isNativeApp()) {
     const p =
       kind === "big"
@@ -14,6 +14,6 @@ export function buzz(kind: "tap" | "big" | "error") {
     return;
   }
   if (typeof navigator !== "undefined" && navigator.vibrate) {
-    navigator.vibrate(kind === "big" ? [30, 40, 60] : kind === "error" ? [60] : 20);
+    navigator.vibrate(kind === "big" ? [30, 40, 60] : kind === "error" ? [60] : kind === "key" ? 8 : 20);
   }
 }

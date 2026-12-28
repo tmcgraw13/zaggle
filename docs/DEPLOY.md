@@ -161,6 +161,8 @@ make android-prod   # signed .aab → upload to Play Console (closed test first)
 - [ ] Get a 9am reminder (or temporarily test with a reminder hour near now).
 - [ ] Delete a test account from the app.
 - [ ] `live_games` is set the way you decided in step 0.
+- [ ] In a room, tap Invite friends and send a letter to all friends. Another phone gets the push, or
+      the letter if the app is open; Join brings their character through the portal.
 - [ ] Report and block a non-friend from a leaderboard, then reset their name from
       Admin → Player reports.
 - [ ] `zaggle@tek19.com` (on the legal pages) receives mail.
