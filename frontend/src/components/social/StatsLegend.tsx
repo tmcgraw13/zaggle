@@ -1,10 +1,14 @@
 import { useFlags } from "@/lib/flags";
+import { DIAMONDS_COLOR } from "./Diamonds";
 import { ROOM_BATTLES_COLOR } from "./RoomBattles";
 
 /** Explains the icons on each friend's row. */
 export default function StatsLegend() {
   const flags = useFlags();
   const rows: { icon: string; name: string; text: string; pill?: string }[] = [
+    ...(flags.diamonds
+      ? [{ icon: "💎", pill: DIAMONDS_COLOR, name: "Diamonds", text: "Against everyone on Zaggle: 1 for winning a day, and 5, 3 or 1 for finishing the week 1st, 2nd or 3rd." }]
+      : []),
     ...(flags.wins_and_streaks
       ? [
           { icon: "🔥", name: "Streak", text: "Days in a row they've played the daily challenge. “Best” is their longest ever." },

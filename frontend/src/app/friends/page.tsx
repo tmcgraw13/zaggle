@@ -104,7 +104,7 @@ export default function FriendsPage() {
 
   const incoming = requests.filter((r) => r.direction === "incoming");
   const medals = new Map(flags.weekly_medals ? results?.week.map((r) => [r.user_id, r.place]) : []);
-  const hasLegend = flags.wins_and_streaks || flags.weekly_medals || flags.badges;
+  const hasLegend = flags.wins_and_streaks || flags.weekly_medals || flags.diamonds || flags.badges;
   const outgoing = requests.filter((r) => r.direction === "outgoing");
 
   const sendTo = async (to: string) => {

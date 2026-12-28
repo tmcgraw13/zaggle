@@ -4,6 +4,7 @@ import { useState } from "react";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import { useFlags } from "@/lib/flags";
 import type { Friend, MyStats } from "@/lib/social";
+import Diamonds from "./Diamonds";
 import FriendActions from "./FriendActions";
 import Medal from "./Medal";
 import NudgeButton from "./NudgeButton";
@@ -83,6 +84,7 @@ function PlayerStats({ player: p, place, isMe = false, actions, nudge }: {
           {nudge || <Score value={p.played_today ? p.today_score : "–"} label="today" />}
           <Score value={p.week_score} label="week" />
           <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5">
+            {flags.diamonds && <Diamonds count={p.diamonds} />}
             {flags.wins_and_streaks && <WinTally player={p} />}
             {flags.badges && <RoomBattles count={p.room_battles} />}
           </span>
