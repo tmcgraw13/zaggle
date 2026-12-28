@@ -89,7 +89,7 @@ export default function LeaderList({
               <PlayerQuickActions
                 player={r}
                 knownFriend={friend}
-                challenge="only"
+                challenge
                 onReport={() => setReporting(r)}
                 onRemoved={() => { show(null); onChanged?.(); }}
               />

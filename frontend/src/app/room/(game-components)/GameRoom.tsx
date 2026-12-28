@@ -6,6 +6,7 @@ import { FiBookOpen, FiChevronDown } from "react-icons/fi";
 import type { Player } from "@/models/player";
 import { leaveRoom, resetRoom, roomPlay, toLocalTime, type RoomPlayer, type RoomState } from "@/lib/rooms";
 import { useFlags } from "@/lib/flags";
+import { lettersSent } from "@/lib/roomInvites";
 import { FREE_SHUFFLE_MAX_WORDS, SHUFFLE_PENALTY } from "@/lib/gameRules";
 import PlayersInLobby from "./PlayersInLobby";
 import GameStartButton from "./GameStartButton";
@@ -103,6 +104,7 @@ function GameRoom({ room, onEditProfile }: GameRoomProps) {
                   <PlayersInLobby
                     players={room.players}
                     onInvite={waitingForPlayer ? invite : undefined}
+                    invited={lettersSent(room.code).length > 0}
                     onEditProfile={onEditProfile}
                   />
                 )}

@@ -606,5 +606,7 @@ body {
 }
 .house-wall img { width: 44px !important; height: 44px !important; margin-bottom: 3px; }
 .house-lit .house-wall { background: radial-gradient(circle at 50% 60%, #ffdc88 0 24px, transparent 25px), #f4ecfb; box-shadow: 0 0 16px #ffdc8866; }
+/* Already in the room. */
+.house-out .house-wall img { filter: grayscale(1); opacity: .45; }
 .house-mail { position: absolute; right: -9px; bottom: -4px; font-size: 20px; animation: pop-in .2s ease-out; }
 @keyframes pop-in { from { transform: scale(0); } }

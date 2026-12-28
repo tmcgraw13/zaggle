@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FiSend, FiShare2, FiX } from "react-icons/fi";
+import { FiSend, FiShare2 } from "react-icons/fi";
 import Sheet from "@/components/Sheet";
 import PlayerSearch from "@/components/social/PlayerSearch";
 import { useFlags } from "@/lib/flags";
 import { buzz } from "@/lib/haptics";
-import { inviteToRoom, type InviteResult } from "@/lib/roomInvites";
+import { inviteToRoom, lettersSent, type InviteResult } from "@/lib/roomInvites";
 import { listFriends, REQUEST_RESULT_TEXT, requestByUsername, type Friend } from "@/lib/social";
 import { sfx } from "@/services/soundService";
 import PlayerIcon from "./PlayerIcon";
@@ -61,7 +61,7 @@ export default function InviteFriends({ gameCode, open, onClose, here, onShareLi
   const flags = useFlags();
   const [friends, setFriends] = useState<Friend[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [sent, setSent] = useState<string[]>([]);
+  const [sent, setSent] = useState<string[]>(() => lettersSent(gameCode));
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; good: boolean } | null>(null);
   const [search, setSearch] = useState("");
@@ -93,7 +93,6 @@ export default function InviteFriends({ gameCode, open, onClose, here, onShareLi
     setNote(null);
     try {
       const results = await inviteToRoom(gameCode, friend?.user_id);
-      const delivered = results.filter((r) => r.result === "ok" || r.result === "already_invited").map((r) => r.user_id!);
       const letters = results.filter((r) => r.result === "ok").map((r) => r.user_id!);
       if (letters.length > 0) {
         sfx.letter();
@@ -105,7 +104,7 @@ export default function InviteFriends({ gameCode, open, onClose, here, onShareLi
           if (post.current && house) await flyLetter(post.current, house, Math.min(i, 6) * 90);
         })
       );
-      setSent((all) => Array.from(new Set(all.concat(delivered))));
+      setSent(lettersSent(gameCode));
       const problem = results.map((r) => PROBLEM[r.result]).find(Boolean);
       if (letters.length > 0) {
         setNote({
@@ -138,13 +137,8 @@ export default function InviteFriends({ gameCode, open, onClose, here, onShareLi
   };
 
   return (
-    <Sheet onClose={onClose}>
-      <div className="space-y-4 px-5 pb-6 pt-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-black">Invite friends</h2>
-          <button type="button" className="icon-btn w-9 h-9" onClick={onClose} aria-label="Close"><FiX size={18} /></button>
-        </div>
-
+    <Sheet onClose={onClose} title="Invite friends">
+      <div className="space-y-4 px-5 pb-6 pt-1">
         {failed ? (
           <button onClick={load} className="btn-ghost w-full py-3 text-sm">Couldn&apos;t load your friends. Try again</button>
         ) : friends === null ? (
@@ -167,13 +161,13 @@ export default function InviteFriends({ gameCode, open, onClose, here, onShareLi
                       ref={(node) => { houses.current[f.user_id] = node; }}
                       onClick={() => send(f)}
                       disabled={busy || inRoom}
-                      className={`house ${delivered || inRoom ? "house-lit" : ""}`}
+                      className={`house ${inRoom ? "house-out" : delivered ? "house-lit" : ""}`}
                       style={{ "--roof": ROOFS[i % ROOFS.length] } as React.CSSProperties}
                       aria-label={inRoom ? `${f.display_name} is in the room` : `Send ${f.display_name} a letter`}
                     >
                       <span aria-hidden className="house-roof" />
                       <span aria-hidden className="house-wall">
-                        {!inRoom && <PlayerIcon icon={f.icon} />}
+                        <PlayerIcon icon={f.icon} />
                         {delivered && !inRoom && <span className="house-mail">💌</span>}
                       </span>
                       <span className="block w-full truncate text-xs font-bold">{f.display_name}</span>

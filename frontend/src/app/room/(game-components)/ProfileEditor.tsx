@@ -46,10 +46,8 @@ const ProfileEditor: React.FC<ProfileEditorProps> = ({
   };
 
   return (
-    <Sheet onClose={onClose}>
-      <form onSubmit={handleSave} className="p-6 flex flex-col gap-6">
-        <h2 className="text-2xl font-black text-center">Edit profile</h2>
-
+    <Sheet onClose={onClose} title="Edit profile">
+      <form onSubmit={handleSave} className="px-5 pt-1 flex flex-col gap-6">
         <div>
           <label className="label" htmlFor="profile-name">Name</label>
           <input
@@ -69,15 +67,17 @@ const ProfileEditor: React.FC<ProfileEditorProps> = ({
           <CharacterPicker value={selectedIcon} onChange={setSelectedIcon} />
         </div>
 
-        {error && <p role="alert" className="text-rose-300 text-sm font-semibold text-center">{error}</p>}
-
-        <div className="flex gap-3">
-          <button type="button" onClick={onClose} className="btn-ghost flex-1">
-            Cancel
-          </button>
-          <button type="submit" disabled={!canSave} className="btn-zap flex-1">
-            {busy ? "Saving…" : "Save"}
-          </button>
+        {/* Stays in view however far down the characters you are. */}
+        <div className="sticky bottom-0 -mx-5 px-5 pt-3 pb-5 bg-ink-800 border-t border-white/10">
+          {error && <p role="alert" className="mb-3 text-rose-300 text-sm font-semibold text-center">{error}</p>}
+          <div className="flex gap-3">
+            <button type="button" onClick={onClose} className="btn-ghost flex-1">
+              Cancel
+            </button>
+            <button type="submit" disabled={!canSave} className="btn-zap flex-1">
+              {busy ? "Saving…" : "Save"}
+            </button>
+          </div>
         </div>
       </form>
     </Sheet>

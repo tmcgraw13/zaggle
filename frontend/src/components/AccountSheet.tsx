@@ -11,6 +11,7 @@ import Sheet from "./Sheet";
 import CharacterPicker from "./CharacterPicker";
 import CustomAvatarSection from "./CustomAvatarSection";
 import NotificationsRow from "./NotificationsRow";
+import SoundRow from "./SoundRow";
 import Badges from "./social/Badges";
 import { useOnlineCount } from "./social/OnlineProvider";
 import { useMyBadges } from "@/lib/badges";
@@ -119,14 +120,15 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
               <CustomAvatarSection request={request} open={flags.avatar_requests} onUse={setIcon} />
             </Fold>
           )}
-          {sendsPushes(flags) && <NotificationsRow />}
           <RowLink href="/friends" icon={FiUsers} title="Friends" onClick={onClose} />
           {(flags.character_store || ownsLimited || isAdmin) && (
             <RowLink href="/characters" icon={FiStar} title="Limited editions" onClick={onClose} />
           )}
           {isAdmin && <RowLink href="/admin" icon={FiBarChart2} title="Admin dashboard" onClick={onClose} />}
           <Fold {...fold("settings")} icon={FiSettings} title="Account">
-            <div className="space-y-3">
+            <div className="space-y-4">
+              {sendsPushes(flags) && <NotificationsRow />}
+              <SoundRow />
               {phone && <p className="text-white/40 text-sm text-center">Signed in as {phone}</p>}
               <button className="btn-ghost w-full py-3" disabled={busy} onClick={() => run(signOut, onClose)}>
                 <FiLogOut size={16} /> Sign out

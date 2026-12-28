@@ -23,11 +23,7 @@ import { formatAsTyped } from "@/lib/phone";
 import { inviteUrl, shareInviteText } from "@/lib/invite";
 import { buzz } from "@/lib/haptics";
 import { useFlags } from "@/lib/flags";
-import BadgeButtons from "@/components/social/BadgeButtons";
-import WinTally from "@/components/social/WinTally";
-import NudgeButton from "@/components/social/NudgeButton";
-import PlayerQuickActions from "@/components/social/PlayerQuickActions";
-import { useRowSwipe } from "@/components/social/useRowSwipe";
+import FriendRow from "@/components/social/FriendRow";
 import PlayerSearch from "@/components/social/PlayerSearch";
 import PlayerActions, { type PlayerRef } from "@/components/social/PlayerActions";
 
@@ -42,8 +38,6 @@ export default function FriendsPage() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ text: string; good: boolean } | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const swipe = useRowSwipe();
   const [blocks, setBlocks] = useState<BlockedPlayer[]>([]);
   const [reportTarget, setReportTarget] = useState<PlayerRef | null>(null);
 
@@ -247,88 +241,15 @@ export default function FriendsPage() {
             Add your first friend to compare scores each day.
           </p>
         ) : (
-          friends.map((f) => {
-            const open = openId === f.user_id;
-            const stats = (
-              <>
-                {flags.nudges && !f.played_today ? (
-                  <span className="relative flex">
-                    <NudgeButton friendId={f.user_id} nudged={f.nudged_today} name={f.display_name} />
-                  </span>
-                ) : (
-                  <Score value={f.played_today ? f.today_score : "–"} label="today" />
-                )}
-                <Score value={f.week_score} label="week" />
-              </>
-            );
-            return (
-            <div
+          friends.map((f) => (
+            <FriendRow
               key={f.user_id}
-              className="ny-solid relative touch-pan-y rounded-2xl px-3 py-2 bg-ink-700/90 border border-white/10"
-              {...swipe(
-                () => setOpenId(f.user_id),
-                () => setOpenId((id) => (id === f.user_id ? null : id))
-              )}
-            >
-              <div className="flex flex-wrap items-center gap-y-2">
-                {open && (
-                  <PlayerQuickActions
-                    player={f}
-                    knownFriend
-                    challenge="also"
-                    disabled={!!busy}
-                    onReport={() => setReportTarget(f)}
-                    onRemoved={() => { setOpenId(null); refresh(); }}
-                  />
-                )}
-                <div className={`flex flex-1 min-w-0 items-center ${open ? "order-1 mr-1.5" : ""}`}>
-                  <span className="w-9 h-9 flex-shrink-0">
-                    <PlayerIcon icon={f.icon} />
-                  </span>
-                  <div className="flex-1 min-w-0 ml-3">
-                    <div className="flex items-center gap-2">
-                      {/* The button's ::after covers the whole card, so a tap anywhere opens it.
-                          Anything else tappable in the card is `relative` to sit above that. */}
-                      <button
-                        className={`flex-1 min-w-0 text-left leading-tight after:absolute after:inset-0 after:rounded-2xl ${
-                          open ? "" : "flex items-baseline gap-1.5"
-                        }`}
-                        aria-expanded={open}
-                        aria-label={`Options for ${f.display_name}`}
-                        onClick={() => setOpenId(open ? null : f.user_id)}
-                      >
-                        <span className={open ? "block font-bold break-words" : "max-w-full flex-shrink-0 truncate font-bold"}>
-                          {f.display_name}
-                          {!flags.wins_and_streaks && f.streak > 1 && (
-                            <span className="ml-1.5 text-xs text-orange-300">🔥{f.streak}</span>
-                          )}
-                        </span>
-                        <span className="block min-w-0 text-xs text-white/65 truncate">@{f.username}</span>
-                      </button>
-                      {!open && (
-                        <span className="relative -my-1 flex-shrink-0">
-                          <BadgeButtons badges={f.badges} name={f.display_name} friendId={f.user_id} />
-                        </span>
-                      )}
-                    </div>
-                    {!open && (
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-sm">
-                        {stats}
-                        {flags.wins_and_streaks && <WinTally friend={f} compact />}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-              {open && (
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 pt-2 text-sm">
-                  <span className="flex items-center gap-x-3">{stats}</span>
-                  {flags.wins_and_streaks && <WinTally friend={f} />}
-                </div>
-              )}
-            </div>
-            );
-          })
+              friend={f}
+              disabled={!!busy}
+              onReport={() => setReportTarget(f)}
+              onRemoved={refresh}
+            />
+          ))
         )}
       </section>
 
@@ -382,14 +303,5 @@ export default function FriendsPage() {
 
       {reportTarget && <PlayerActions player={reportTarget} onClose={() => setReportTarget(null)} onChanged={refresh} />}
     </div>
-  );
-}
-
-function Score({ value, label }: { value: React.ReactNode; label: string }) {
-  return (
-    <span className="flex items-center gap-1.5 flex-row-reverse">
-      <span className="block font-black tabular-nums leading-none">{value}</span>
-      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-white/65">{label}</span>
-    </span>
   );
 }

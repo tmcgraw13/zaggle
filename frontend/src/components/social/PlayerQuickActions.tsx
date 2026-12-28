@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FiPlay, FiCheck, FiFlag, FiMoreHorizontal, FiUserMinus, FiUserPlus } from "react-icons/fi";
+import { FiPlay, FiCheck, FiFlag, FiUserMinus, FiUserPlus } from "react-icons/fi";
 import { listFriendRequests, listFriends, removeFriend, requestByUsername, type FoundPlayer } from "@/lib/social";
 import type { PlayerRef } from "./PlayerActions";
 import { useChallenge } from "./useChallenge";
@@ -33,21 +33,15 @@ function ReportButton({ player, onClick }: { player: PlayerRef; onClick: () => v
   );
 }
 
-/**
- * The buttons for one player. The player details sit between the two action groups.
- * Mount on expanded rows, or on every row with `challenge="also"`.
- */
+/** Mount on expanded rows. The player details sit between the two action groups. */
 export default function PlayerQuickActions({
-  player, knownFriend = false, challenge, more = false, onMore, onReport, onRemoved, disabled = false,
+  player, knownFriend = false, challenge = false, onReport, onRemoved, disabled = false,
 }: {
   player: PlayerRef;
   /** Skips looking up whether they're a friend. */
   knownFriend?: boolean;
-  /** Offer friends a challenge: "only" in place of Remove and Report, "also" with those two behind a "…" button. */
-  challenge?: "only" | "also";
-  /** With "also": whether the "…" button is open, and what tapping it does. */
-  more?: boolean;
-  onMore?: () => void;
+  /** Offer friends a challenge in place of Remove and Report. */
+  challenge?: boolean;
   onReport: () => void;
   onRemoved?: () => void;
   disabled?: boolean;
@@ -113,36 +107,19 @@ export default function PlayerQuickActions({
   const friend = relation === "friend";
   const settled = relation === "outgoing";
   const locked = disabled || busy || duel.busy;
-  const canChallenge = friend && !!challenge && duel.available;
+  const canChallenge = friend && challenge && duel.available;
   const problem = error ?? duel.error;
-  // Friends are rarely removed or reported, so the friends list tucks those away.
-  const tucked = friend && challenge === "also";
-  const manage = (
-    <>
-      {friend && <RemoveFriendButton player={player} disabled={locked} onRemove={remove} />}
-      <ReportButton player={player} onClick={onReport} />
-    </>
-  );
   return (
     <>
-      {!tucked && !(canChallenge && challenge === "only") && (
-        <div className="relative z-[1] flex gap-1.5 mr-1.5">{manage}</div>
-      )}
-      {tucked && (
-        <button
-          className={`relative z-[1] order-2 ml-auto flex h-11 w-9 flex-shrink-0 items-center justify-center rounded-2xl ${
-            more ? "bg-white/10 text-white" : "text-white/70"
-          }`}
-          onClick={onMore}
-          aria-expanded={more}
-          aria-label={`More options for ${player.display_name}`}
-        >
-          <FiMoreHorizontal size={20} />
-        </button>
+      {!canChallenge && (
+        <div className="flex gap-1.5 mr-1.5">
+          {friend && <RemoveFriendButton player={player} disabled={locked} onRemove={remove} />}
+          <ReportButton player={player} onClick={onReport} />
+        </div>
       )}
       {canChallenge && (
         <button
-          className={`${BUTTON} relative z-[1] order-2 ${tucked ? "ml-1.5" : "ml-auto"} !w-[4.5rem] bg-zap text-ink disabled:opacity-60`}
+          className={`${BUTTON} order-2 ml-auto !w-[4.5rem] bg-zap text-ink disabled:opacity-60`}
           disabled={locked}
           onClick={duel.challenge}
           aria-label={`Challenge ${player.display_name}`}
@@ -150,9 +127,6 @@ export default function PlayerQuickActions({
           <FiPlay size={16} className="fill-current" />
           Challenge
         </button>
-      )}
-      {tucked && more && (
-        <div className="relative z-[1] order-3 flex w-full justify-end gap-1.5">{manage}</div>
       )}
       {!knownFriend && !friend && player.username && (
         <button

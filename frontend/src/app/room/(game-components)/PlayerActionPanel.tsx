@@ -11,7 +11,7 @@ import type { WordChange } from "./PixiTileRack/TileManager";
 import { calculatePoints, formatPoints } from "@/utils/scoring";
 import { COMBO_WINDOW_MS, FREE_SHUFFLE_MAX_WORDS, SHUFFLE_PENALTY, difficultyBonus, loadDictionary, predictPlay, type Dictionary } from "@/lib/gameRules";
 import type { PlayResult } from "./engines";
-import { sfx, isMuted, setMuted, warmUpSound } from "@/services/soundService";
+import { sfx, setMuted, useMuted, warmUpSound } from "@/services/soundService";
 import { buzz } from "@/lib/haptics";
 
 const COMBO_LABELS = ["", "", "NICE", "GREAT", "AWESOME", "ON FIRE", "UNSTOPPABLE"];
@@ -81,7 +81,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   const [flash, setFlash] = useState<"good" | "jackpot" | "bad" | null>(null);
   const [scoreBump, setScoreBump] = useState(0);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
-  const [muted, setMutedState] = useState(false);
+  const muted = useMuted();
   const comboExpiresAt = useRef(0);
   const popupId = useRef(0);
 
@@ -105,7 +105,6 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
   const freeShuffle = untimed || (wordCount !== null && wordCount <= FREE_SHUFFLE_MAX_WORDS);
 
   useEffect(() => {
-    setMutedState(isMuted());
     warmUpSound();
   }, []);
 
@@ -143,12 +142,7 @@ const PlayerActionPanel: React.FC<PlayerActionPanelProps> = ({
     if (left > 0 && left <= 10) sfx.tick(left <= 5);
   }, []);
 
-  const toggleMute = useCallback(() => {
-    setMutedState((m) => {
-      setMuted(!m);
-      return !m;
-    });
-  }, []);
+  const toggleMute = useCallback(() => setMuted(!muted), [muted]);
 
   const tileRackRef = useRef<PixiTileRackRef>(null);
   const hasEndedGame = useRef(false);

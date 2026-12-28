@@ -5,6 +5,7 @@
  * Uses use-sound library which is already installed.
  */
 
+import { useSyncExternalStore } from "react";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
 // Sound effect URLs (using free sounds)
@@ -102,6 +103,7 @@ export function useSoundEffects() {
 
 let audioCtx: AudioContext | null = null;
 const MUTE_KEY = "zaggle:muted";
+const MUTE_CHANGED = "zaggle:mute-changed";
 
 // A sound that couldn't start within this long is dropped, not played late.
 const MAX_LATE_MS = 250;
@@ -190,6 +192,17 @@ export function isMuted(): boolean {
 export function setMuted(muted: boolean): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(MUTE_KEY, muted ? "1" : "0");
+  window.dispatchEvent(new Event(MUTE_CHANGED));
+}
+
+function onMuteChange(update: () => void) {
+  window.addEventListener(MUTE_CHANGED, update);
+  return () => window.removeEventListener(MUTE_CHANGED, update);
+}
+
+/** Whether sounds are off, kept current wherever the setting is changed. */
+export function useMuted(): boolean {
+  return useSyncExternalStore(onMuteChange, isMuted, () => false);
 }
 
 function tone(

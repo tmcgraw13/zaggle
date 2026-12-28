@@ -8,10 +8,12 @@ import { LuCrown } from "react-icons/lu";
 interface PlayersInLobbyProps {
   players: RoomPlayer[];
   onInvite?: () => void;
+  /** Someone already has an invitation to this room. */
+  invited?: boolean;
   onEditProfile?: () => void;
 }
 
-export default function PlayersInLobby({ players, onInvite, onEditProfile }: PlayersInLobbyProps) {
+export default function PlayersInLobby({ players, onInvite, invited = false, onEditProfile }: PlayersInLobbyProps) {
   const showBadges = useFlags().badges;
   return (
     <section aria-label="Players">
@@ -59,8 +61,8 @@ export default function PlayersInLobby({ players, onInvite, onEditProfile }: Pla
             <button type="button" onClick={onInvite} className="lobby-player lobby-vacancy">
               <span className="lobby-avatar"><FiPlus size={22} /></span>
               <span className="text-left">
-                <span className="block font-semibold">Waiting for a player…</span>
-                <span className="block text-sm text-violet-200/80">Invite a friend to start</span>
+                <span className="block font-semibold">{invited ? "Invitation sent!" : "Waiting for a player…"}</span>
+                <span className="block text-sm text-violet-200/80">{invited ? "Waiting for them to join" : "Invite a friend to start"}</span>
               </span>
             </button>
           </li>

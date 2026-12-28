@@ -136,7 +136,7 @@ To try the main features:
 
 User-generated content: display names and usernames are filtered on save.
 Tap any player who isn't a friend on the Today or This week leaderboard, then
-"Report" to report or block them. For friends, tap their name on the Friends page, then "…" and "Report". Reports are reviewed in our admin tools, where we can reset a
+"Report" to report or block them. For friends, tap "…" next to their name on the Friends page, then "Report". Reports are reviewed in our admin tools, where we can reset a
 name or ban the account. Players accept the Terms (zero tolerance for
 objectionable content) at sign-in.
 
