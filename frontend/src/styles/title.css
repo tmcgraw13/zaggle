@@ -201,6 +201,11 @@
   .game-menu { padding: 12px; }
   .title-stats { gap: 13px; }
 }
+/* No room for words next to the bell. */
+@media (max-width: 374px) {
+  .title-nav .nav-control[aria-label] { width: 44px; padding: 0; }
+  .title-nav .nav-control[aria-label] span { display: none; }
+}
 @media (max-width: 355px) {
   .mode-button { padding: 12px; gap: 9px; }
   .mode-icon { width: 21px; }

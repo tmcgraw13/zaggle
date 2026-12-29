@@ -19,14 +19,16 @@ const PARENT_FLAG: Record<string, string> = {
 const GROUPS: { title: string; keys: string[] }[] = [
   { title: "Daily challenge and rewards", keys: ["daily_friends", "practice_round", "weekly_medals", "wins_and_streaks", "badges", "diamonds"] },
   { title: "Friends and rooms", keys: ["live_games", "room_invites", "duel_stats", "friend_search", "online_count"] },
-  { title: "Notifications", keys: ["daily_reminders", "streak_reminders", "nudges", "friend_request_push"] },
   { title: "Characters and themes", keys: ["character_store", "avatar_requests", "new_years_theme"] },
   { title: "AI and app review", keys: ["ai_enabled", "app_review_account"] },
 ];
 
-/** Every flag, grouped by what it's for. */
+/** On the Alerts tab, next to what they send. */
+const ON_ALERTS_TAB = ["push_enabled", "daily_reminders", "streak_reminders", "nudges", "friend_request_push", "avatar_pushes", "notification_center"];
+
+/** Every other flag, grouped by what it's for. */
 export function FlagGroups({ flags, onChange }: { flags: Flag[]; onChange: (f: Flag) => void }) {
-  const listed = [...GROUPS.flatMap((g) => g.keys), ...Object.keys(PARENT_FLAG)];
+  const listed = [...GROUPS.flatMap((g) => g.keys), ...Object.keys(PARENT_FLAG), ...ON_ALERTS_TAB];
   const other = { title: "Other", keys: flags.map((f) => f.key).filter((k) => !listed.includes(k)) };
   return (
     <>
@@ -66,7 +68,7 @@ function FlagRow({ flag, parts, onChange }: { flag: Flag; parts: Flag[]; onChang
   );
 }
 
-function FlagSwitch({ flag, onChange }: { flag: Flag; onChange: (f: Flag) => void }) {
+export function FlagSwitch({ flag, onChange }: { flag: Flag; onChange: (f: Flag) => void }) {
   const { session } = useAuth();
   const [busy, setBusy] = useState(false);
 

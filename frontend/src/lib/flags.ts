@@ -10,7 +10,7 @@ import { getSupabase, supabaseConfigured } from "./supabase";
  * Admins flip them in the dashboard. A single snapshot keeps the background,
  * menu and countdown in sync, even when a player changes accounts.
  */
-const DEFAULTS: Record<string, boolean> = { live_games: false, daily_reminders: false, nudges: false, character_store: false, online_count: false, wins_and_streaks: false, streak_reminders: false, avatar_requests: false, friend_search: false, practice_round: false, badges: false, new_years_theme: false, new_years_ball: false, new_years_year: false, new_years_countdown: false, new_years_greeting: false, duel_stats: false, daily_friends: false, room_invites: false, friend_request_push: false, weekly_medals: false, diamonds: false };
+const DEFAULTS: Record<string, boolean> = { live_games: false, daily_reminders: false, nudges: false, character_store: false, online_count: false, wins_and_streaks: false, streak_reminders: false, avatar_requests: false, avatar_pushes: false, notification_center: false, friend_search: false, practice_round: false, badges: false, new_years_theme: false, new_years_ball: false, new_years_year: false, new_years_countdown: false, new_years_greeting: false, duel_stats: false, daily_friends: false, room_invites: false, friend_request_push: false, weekly_medals: false, diamonds: false };
 
 /** Never reuse signed-in switches for a visitor or another player. */
 interface Loaded {
@@ -28,6 +28,7 @@ export function useFlags(): Flags {
 /** Is any kind of push notification switched on? */
 export function sendsPushes(flags: Flags): boolean {
   return flags.daily_reminders || flags.streak_reminders || flags.nudges || flags.friend_request_push ||
+    flags.avatar_pushes ||
     (flags.live_games && flags.room_invites);
 }
 

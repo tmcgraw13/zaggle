@@ -13,5 +13,7 @@ public struct CapacitorView: UIViewControllerRepresentable {
 class ZaggleViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(GameSoundPlugin())
+        bridge?.registerPluginInstance(AppIconPlugin())
+        if let router = bridge?.notificationRouter { LaunchNotification.shared.deliver(to: router) }
     }
 }

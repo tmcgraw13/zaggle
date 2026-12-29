@@ -425,6 +425,39 @@ body {
 @media (min-width: 640px) {
   .nav-destination.icon-btn { display: inline-flex; width: auto; padding-inline: 16px; gap: 8px; font-weight: 600; font-size: 14px; }
 }
+/* The tray that drops out of the bell (BellButton) */
+.bell-tray {
+  position: fixed;
+  z-index: 61;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #fff;
+  background: rgba(29, 27, 48, 0.88);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  backdrop-filter: blur(28px) saturate(1.5);
+  border: 1px solid #ffffff1f;
+  border-radius: 26px;
+  box-shadow: 0 24px 60px -12px #000000b3, 0 4px 14px #00000040;
+  outline: none;
+  animation: bell-tray-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+@keyframes bell-tray-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.94); }
+}
+.tray-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  transition: transform 0.15s;
+}
+.tray-action:active { transform: scale(0.96); }
+.tray-action:disabled { opacity: 0.5; }
 :where(a, button, summary):focus-visible { outline: 3px solid #ffdc88; outline-offset: 3px; }
 @media (hover: hover) {
   .btn:not(:disabled):hover, .btn-zap:not(:disabled):hover, .btn-grape:not(:disabled):hover,
@@ -455,7 +488,6 @@ body {
 }
 :root[data-playing] :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 :root[data-playing] img { -webkit-user-drag: none; }
-:root[data-playing] .room-invite { display: none; }
 
 /* The box around whatever a practice tip is talking about. */
 .tour-box {
@@ -538,46 +570,6 @@ body {
 }
 
 /* ---- Game room: letters to friends, and the waiting room ---- */
-.room-invite {
-  position: fixed;
-  z-index: 60;
-  top: calc(66px + env(safe-area-inset-top));
-  left: 50%;
-  width: min(24rem, calc(100% - 1.5rem));
-  translate: -50% 0;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 14px;
-  color: #24173e;
-  background: #fff6e4;
-  border: 3px solid #e6af69;
-  border-radius: 20px;
-  box-shadow: 0 18px 40px #000000a6;
-  animation: letter-drop .5s cubic-bezier(.3, 1.5, .5, 1) both;
-}
-@keyframes letter-drop { from { transform: translateY(-160px) rotate(-7deg); opacity: 0; } }
-.letter { position: relative; flex: none; width: 84px; height: 58px; margin-top: 34px; }
-.letter > span { position: absolute; }
-.letter-back { inset: 0; border-radius: 6px; background: #c98f4a; }
-.letter-friend { left: 10px; bottom: 20px; width: 64px; height: 64px; animation: letter-friend .5s .75s cubic-bezier(.3, 1.6, .5, 1) both; }
-@keyframes letter-friend { from { transform: translateY(46px) scale(.6); opacity: 0; } }
-.letter-front {
-  inset: 0;
-  border-radius: 6px;
-  background: linear-gradient(#f3c989, #e6af69);
-  clip-path: polygon(0 0, 50% 58%, 100% 0, 100% 100%, 0 100%);
-}
-.letter-flap {
-  inset: 0 0 auto;
-  height: 36px;
-  background: #d99c55;
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-  transform-origin: top;
-  animation: letter-open .35s .5s ease-in both;
-}
-@keyframes letter-open { to { transform: rotateX(180deg); opacity: 0; } }
-
 .flying-letter { position: fixed; left: 0; top: 0; z-index: 70; font-size: 34px; pointer-events: none; }
 
 .street {

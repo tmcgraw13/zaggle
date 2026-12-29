@@ -10,7 +10,7 @@ import type { IconType as FeatherIcon } from "react-icons";
 import Sheet from "./Sheet";
 import CharacterPicker from "./CharacterPicker";
 import CustomAvatarSection from "./CustomAvatarSection";
-import NotificationsRow from "./NotificationsRow";
+import NotificationSettings from "./NotificationSettings";
 import SoundRow from "./SoundRow";
 import Diamonds from "./social/Diamonds";
 import { useOnlineCount } from "./social/OnlineProvider";
@@ -25,18 +25,18 @@ import { useOwnedCharacters } from "@/lib/store";
 import { hasWornAvatar } from "@/lib/wornAvatar";
 import { nameProblem, profileErrorMessage } from "@/lib/profileNames";
 
-type SectionId = "name" | "character" | "custom" | "settings";
+export type SectionId = "name" | "character" | "custom" | "settings";
 
 const REQUEST_HINT = { open: "In progress", ready: "Ready", declined: "Try again" };
 
-export default function AccountSheet({ onClose }: { onClose: () => void }) {
+export default function AccountSheet({ onClose, show }: { onClose: () => void; /** Section to start with open. */ show?: SectionId }) {
   const { profile, session, isAdmin, saveProfile, signOut, deleteAccount } = useAuth();
   const [name, setName] = useState(profile?.display_name ?? "");
   const [icon, setIcon] = useState<IconType>(profile?.icon ?? "dog");
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [section, setSection] = useState<SectionId | null>(null);
+  const [section, setSection] = useState<SectionId | null>(show ?? null);
   const flags = useFlags();
   const [diamonds, setDiamonds] = useState(0);
   useEffect(() => {
@@ -134,7 +134,7 @@ export default function AccountSheet({ onClose }: { onClose: () => void }) {
           {isAdmin && <RowLink href="/admin" icon={FiBarChart2} title="Admin dashboard" onClick={onClose} />}
           <Fold {...fold("settings")} icon={FiSettings} title="Account">
             <div className="space-y-4">
-              {sendsPushes(flags) && <NotificationsRow />}
+              {sendsPushes(flags) && <NotificationSettings />}
               <SoundRow />
               {phone && <p className="text-white/40 text-sm text-center">Signed in as {phone}</p>}
               <button className="btn-ghost w-full py-3" disabled={busy} onClick={() => run(signOut, onClose)}>

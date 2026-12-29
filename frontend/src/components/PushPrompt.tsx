@@ -1,16 +1,21 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { sendsPushes, useFlags } from "@/lib/flags";
-import { askForPushOnce } from "@/lib/push";
+import { askForPushOnce, setPushNavigation } from "@/lib/push";
 
-/** In the app, shows the system's "allow notifications?" question once, as soon as a player is signed in. */
+/**
+ * In the app, shows the system's "allow notifications?" question once, as soon as a player is signed in,
+ * and opens the right page when a notification is tapped.
+ */
 export default function PushPrompt() {
   const ready = useAuth().status === "ready";
   const wanted = sendsPushes(useFlags());
   const path = usePathname();
+  const router = useRouter();
+  useEffect(() => setPushNavigation((page) => router.push(page)), [router]);
   useEffect(() => {
     // Never over a round; the next page asks instead.
     if (!ready || !wanted || "playing" in document.documentElement.dataset) return;

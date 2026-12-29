@@ -5,6 +5,8 @@
 //     challenge get one reminder. Behind the daily_reminders flag.
 //     The same run warns players whose streak of 2+ days is about to end
 //     (evening, their time). Behind the streak_reminders flag.
+//     It also tells players their custom avatar is ready, and offers one to
+//     players after two days. Behind the avatar_pushes flag.
 //   DATABASE (same header):  { action: "friend_request", request_id }
 //     Sent by a trigger when a player gets a friend request. Behind the
 //     friend_request_push flag.
@@ -15,6 +17,14 @@
 //     Invite one friend, or all of them, to the game room the player is in.
 //     Friends with the app open hear about it from the database; this adds a
 //     push for everyone else. Behind the room_invites flag.
+//
+//   ADMIN:  { action: "test", kind }
+//     Send one of the messages, filled with examples, to the admin's own devices.
+//   PLAYER: { action: "sync_count" }
+//     Correct the number on their iPhone's icon after reading the bell elsewhere.
+//
+// The wording and timing are in public.push_messages, edited in the admin
+// panel; the push_enabled flag stops everything before anyone is claimed.
 //
 // iOS devices are reached through APNs directly (token-based auth, .p8 key);
 // Android devices through Firebase Cloud Messaging (HTTP v1, service account).
@@ -43,10 +53,57 @@ interface Device {
 }
 
 interface Message {
+  kind?: string; // counted in push_stats, and marked as read in the bell on tap; left out for tests
   title: string;
   body: string;
   url: string; // in-app route to open on tap
   ttl?: number; // seconds to keep trying a phone that's offline; default is up to the push service
+}
+
+// ------------------------------------------------------------ wording
+type Kind = "daily" | "daily_friends" | "streak" | "nudge" | "friend_request" | "room_invite" | "avatar_ready" | "avatar_offer";
+
+const URLS: Record<Kind, string> = {
+  daily: "/daily",
+  daily_friends: "/daily",
+  streak: "/daily",
+  nudge: "/daily",
+  friend_request: "/friends",
+  room_invite: "/",
+  avatar_ready: "/?profile=avatar", // opens the avatar section of the profile (AccountButton)
+  avatar_offer: "/?profile=avatar",
+};
+
+interface PushConfig {
+  paused: boolean;
+  bell: boolean; // players also see it in the app, with or without a phone
+  dailyHour: number;
+  samples: Map<string, Record<string, string>>;
+  message: (kind: Kind, values?: Record<string, string | number>) => Message;
+}
+
+async function loadConfig(admin: SupabaseClient): Promise<PushConfig> {
+  const [texts, flags] = await Promise.all([
+    admin.from("push_messages").select("kind, title, body, sample, from_hour"),
+    admin.from("feature_flags").select("key, enabled").in("key", ["push_enabled", "notification_center"]),
+  ]);
+  if (texts.error) throw texts.error;
+  if (flags.error) throw flags.error;
+  const on = new Map(flags.data.map((f) => [f.key as string, f.enabled as boolean]));
+  const rows = new Map(texts.data.map((t) => [t.kind as string, t]));
+  return {
+    paused: on.get("push_enabled") === false,
+    bell: on.get("notification_center") === true,
+    dailyHour: rows.get("daily")?.from_hour ?? 9,
+    samples: new Map(texts.data.map((t) => [t.kind as string, t.sample])),
+    message: (kind, values = {}) => {
+      const t = rows.get(kind);
+      if (!t) throw new Error(`No push message "${kind}"`);
+      // One pass, so a player's name can't fill in anything else.
+      const fill = (text: string) => text.replace(/\{(\w+)\}/g, (all, key) => String(values[key] ?? all));
+      return { kind, title: fill(t.title), body: fill(t.body), url: URLS[kind] };
+    },
+  };
 }
 
 // ------------------------------------------------------------ JWT helpers
@@ -100,7 +157,7 @@ async function apnsToken(): Promise<string> {
 }
 
 /** Returns "sent" | "gone" (forget the token) | "failed"; may switch the token's APNs environment. */
-async function sendApns(admin: SupabaseClient, d: Device, m: Message): Promise<string> {
+async function sendApns(admin: SupabaseClient, d: Device, m: Message, badge?: number): Promise<string> {
   const first = d.apns_env ?? "production";
   const order: ("production" | "sandbox")[] = first === "production" ? ["production", "sandbox"] : ["sandbox", "production"];
   for (const env of order) {
@@ -114,7 +171,7 @@ async function sendApns(admin: SupabaseClient, d: Device, m: Message): Promise<s
         "content-type": "application/json",
         ...(m.ttl ? { "apns-expiration": String(Math.floor(Date.now() / 1000) + m.ttl) } : {}),
       },
-      body: JSON.stringify({ aps: { alert: { title: m.title, body: m.body }, sound: "default" }, url: m.url }),
+      body: JSON.stringify({ aps: m.title ? { alert: { title: m.title, body: m.body }, sound: "default", badge } : { badge }, url: m.url, kind: m.kind }),
     });
     if (res.ok) {
       if (env !== first) await admin.rpc("forget_push_token", { p_token: d.token, p_apns_env: env });
@@ -188,7 +245,7 @@ async function sendFcm(admin: SupabaseClient, d: Device, m: Message): Promise<st
       message: {
         token: d.token,
         notification: { title: m.title, body: m.body },
-        data: { url: m.url },
+        data: { url: m.url, ...(m.kind ? { kind: m.kind } : {}) },
         android: { priority: "high", ...(m.ttl ? { ttl: `${m.ttl}s` } : {}) },
       },
     }),
@@ -204,13 +261,24 @@ async function sendFcm(admin: SupabaseClient, d: Device, m: Message): Promise<st
 }
 
 // ------------------------------------------------------------ fan-out
+/** The number for each iPhone's app icon: the player's unread notifications in the bell. */
+async function iconCounts(admin: SupabaseClient, devices: Device[]): Promise<Map<string, number>> {
+  const tokens = devices.filter((d) => d.platform === "ios").map((d) => d.token);
+  if (!tokens.length || !apnsConfigured()) return new Map();
+  const { data, error } = await admin.rpc("push_badges", { p_tokens: tokens });
+  // The push still goes out, just without a new number.
+  if (error) console.error("push_badges failed:", error);
+  return new Map(((data ?? []) as { token: string; unread: number }[]).map((r) => [r.token, r.unread]));
+}
+
 async function sendAll(admin: SupabaseClient, devices: Device[], m: Message) {
   const tally: Record<string, number> = { sent: 0, gone: 0, failed: 0, skipped: 0 };
+  const badges = await iconCounts(admin, devices);
   await Promise.all(
     devices.map(async (d) => {
       try {
         let r = "skipped";
-        if (d.platform === "ios" && apnsConfigured()) r = await sendApns(admin, d, m);
+        if (d.platform === "ios" && apnsConfigured()) r = await sendApns(admin, d, m, badges.get(d.token));
         if (d.platform === "android" && fcmConfigured()) r = await sendFcm(admin, d, m);
         tally[r]++;
       } catch (err) {
@@ -219,12 +287,19 @@ async function sendAll(admin: SupabaseClient, devices: Device[], m: Message) {
       }
     }),
   );
+  if (m.kind && devices.length) {
+    const { error } = await admin.rpc("count_pushes", {
+      p_kind: m.kind, p_sent: tally.sent, p_gone: tally.gone, p_failed: tally.failed, p_skipped: tally.skipped,
+    });
+    if (error) console.error("count_pushes failed:", error);
+  }
   return tally;
 }
 
 type Reminder = Device & { user_id: string };
 type DailyReminder = Reminder & { friends_played: number };
 type StreakReminder = Reminder & { streak: number; hours_left: number };
+type AvatarPush = Reminder & { kind: "ready" | "offer"; avatar_name: string | null };
 
 /** Claims one kind of reminder and sends it. Returns the tally, or null if it failed. */
 async function sendReminders<R extends Reminder>(
@@ -265,13 +340,15 @@ Deno.serve(async (req) => {
 
   const url = Deno.env.get("SUPABASE_URL")!;
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const body = (await req.json().catch(() => ({}))) as { action?: string; friend_id?: string; code?: string; request_id?: string };
+  const body = (await req.json().catch(() => ({}))) as { action?: string; friend_id?: string; code?: string; request_id?: string; kind?: string };
 
   // ---- hourly reminders (pg_cron) and friend requests (database trigger)
   const sentSecret = req.headers.get("x-cron-secret");
   if (sentSecret) {
     const cronSecret = Deno.env.get("CRON_SECRET");
     if (!cronSecret || sentSecret !== cronSecret) return json({ error: "Bad cron secret" }, 401);
+    const config = await loadConfig(admin);
+    if (config.paused) return json({ result: "paused" });
     if (body.action === "friend_request" && body.request_id) {
       const { data, error } = await admin.rpc("claim_friend_request_push", { p_id: body.request_id });
       if (error) {
@@ -280,32 +357,24 @@ Deno.serve(async (req) => {
       }
       const [request] = (data ?? []) as { from_name: string; tokens: Device[] }[];
       if (!request) return json({ result: "nothing_to_send" });
-      const tally = await sendAll(admin, request.tokens, {
-        title: `👋 ${request.from_name} wants to be friends`,
-        body: "Accept to compare scores and challenge each other.",
-        url: "/friends",
-      });
+      const tally = await sendAll(admin, request.tokens, config.message("friend_request", { name: request.from_name }));
       return json({ result: "ok", ...tally });
     }
     if (body.action !== "daily_reminders") return json({ error: "Unknown cron action" }, 400);
 
-    // Two independent kinds: one failing must not hold back the other.
-    const [daily, streaks] = await Promise.all([
-      sendReminders(admin, "claim_daily_reminders", { p_hour: 9 }, (r: DailyReminder) => ({
-        title: "Today's Zaggle is live ⚡",
-        body: r.friends_played > 0
-          ? `${r.friends_played} ${r.friends_played === 1 ? "friend has" : "friends have"} played. Can you beat them?`
-          : "Same letters for everyone. One run, 60 seconds.",
-        url: "/daily",
-      })),
-      sendReminders(admin, "claim_streak_reminders", {}, (r: StreakReminder) => ({
-        title: `🔥 Your ${r.streak}-day streak ends in ${r.hours_left}h`,
-        body: "One 60-second run keeps it alive.",
-        url: "/daily",
-      })),
+    // Independent kinds: one failing must not hold back the others.
+    const [daily, streaks, avatars] = await Promise.all([
+      sendReminders(admin, "claim_daily_reminders", { p_hour: config.dailyHour }, (r: DailyReminder) =>
+        r.friends_played > 0
+          ? config.message("daily_friends", { friends: r.friends_played === 1 ? "1 friend" : `${r.friends_played} friends` })
+          : config.message("daily")),
+      sendReminders(admin, "claim_streak_reminders", {}, (r: StreakReminder) =>
+        config.message("streak", { days: r.streak, hours: r.hours_left })),
+      sendReminders(admin, "claim_avatar_pushes", {}, (r: AvatarPush) =>
+        r.kind === "ready" ? config.message("avatar_ready", { avatar: r.avatar_name ?? "" }) : config.message("avatar_offer")),
     ]);
-    console.log("reminders:", JSON.stringify({ daily, streaks }));
-    return json({ daily, streaks }, daily && streaks ? 200 : 500);
+    console.log("reminders:", JSON.stringify({ daily, streaks, avatars }));
+    return json({ daily, streaks, avatars }, daily && streaks && avatars ? 200 : 500);
   }
 
   // ---- everything else comes from a signed-in player
@@ -316,6 +385,31 @@ Deno.serve(async (req) => {
   });
   const { data: { user } } = await asUser.auth.getUser();
   if (!user) return json({ error: "Not signed in" }, 401);
+
+  const config = await loadConfig(admin);
+
+  // ---- an admin trying out a message
+  if (body.action === "test") {
+    const { data: isAdmin } = await asUser.rpc("is_admin");
+    if (isAdmin !== true) return json({ error: "Admins only" }, 403);
+    const kind = body.kind as Kind;
+    if (!Object.hasOwn(URLS, kind)) return json({ error: "Unknown message" }, 400);
+    const { data, error } = await admin.from("push_tokens").select("token, platform, apns_env").eq("user_id", user.id);
+    if (error) return json({ error: "Couldn't find your devices" }, 500);
+    const tally = await sendAll(admin, data as Device[], { ...config.message(kind, config.samples.get(kind)), kind: undefined });
+    return json({ devices: data.length, ...tally });
+  }
+
+  // ---- they read their notifications on another device: only the number changes
+  if (body.action === "sync_count") {
+    const { data, error } = await admin.from("push_tokens").select("token, platform, apns_env").eq("user_id", user.id).eq("platform", "ios");
+    if (error) return json({ error: "Couldn't find your devices" }, 500);
+    const counts = await iconCounts(admin, data as Device[]);
+    // Not kept for a phone that's off: it could replace a real notification waiting there.
+    const silent: Message = { title: "", body: "", url: "", ttl: 1 };
+    await Promise.all((data as Device[]).filter((d) => counts.has(d.token)).map((d) => sendApns(admin, d, silent, counts.get(d.token))));
+    return json({ result: "ok" });
+  }
 
   // ---- game room invitations
   if (body.action === "room_invite" && /^[A-Z]{4}$/.test(body.code ?? "")) {
@@ -330,9 +424,8 @@ Deno.serve(async (req) => {
     }
     const invites = (data ?? []) as { user_id: string | null; result: string; from_name: string | null; tokens: Device[] }[];
     // The invitation is already saved, so a push that fails doesn't undo it.
-    await sendAll(admin, invites.flatMap((i) => i.tokens), {
-      title: `💌 A letter from ${invites[0]?.from_name ?? "a friend"}`,
-      body: `You're invited to a live Zaggle round. Room ${body.code} is open!`,
+    await sendAll(admin, config.paused ? [] : invites.flatMap((i) => i.tokens), {
+      ...config.message("room_invite", { name: invites[0]?.from_name ?? "a friend", code: body.code! }),
       url: `/room?code=${body.code}`,
       ttl: 5 * 60, // a phone that comes back later has probably missed the round
     });
@@ -341,6 +434,7 @@ Deno.serve(async (req) => {
 
   // ---- nudge
   if (body.action !== "nudge" || !body.friend_id) return json({ error: "Unknown action" }, 400);
+  if (config.paused && !config.bell) return json({ result: "disabled" });
   const { data: claim, error } = await admin.rpc("claim_nudge", { p_from: user.id, p_to: body.friend_id });
   if (error) {
     console.error("claim_nudge failed:", error);
@@ -349,12 +443,8 @@ Deno.serve(async (req) => {
   const c = claim as { result: string; from_name?: string; tokens?: Device[] };
   if (c.result !== "ok") return json({ result: c.result });
 
-  const tally = await sendAll(admin, c.tokens ?? [], {
-    title: `${c.from_name ?? "A friend"} nudged you 👀`,
-    body: "Today's Zaggle is waiting. Can you beat their score?",
-    url: "/daily",
-  });
-  if (tally.sent === 0) {
+  const tally = await sendAll(admin, config.paused ? [] : c.tokens ?? [], config.message("nudge", { name: c.from_name ?? "A friend" }));
+  if (tally.sent === 0 && !config.bell) {
     // Nothing was delivered, so give today's nudge back and say so.
     console.error("nudge reached no device:", JSON.stringify(tally));
     const { data: day, error: dayError } = await admin.rpc("challenge_day");

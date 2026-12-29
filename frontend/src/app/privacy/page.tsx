@@ -21,9 +21,9 @@ export default function PrivacyPage() {
         <li><b>Game activity</b>: words played, tiles before and after your first daily word, scores, streaks, wins, badges, daily challenge results and the results of live duels in game rooms, used for scoring, leaderboards and stats. Players you duel can see the scores from the games you played together. Friends can see your streaks and how many days and weeks you&apos;ve won, and your badges are shown on leaderboards and in game rooms.</li>
         <li><b>Daily challenges</b>: after you and a friend both finish, you can see each other’s words and opening hands for that day, your shared streak and your weekly record. Challenge links let signed-in players see your username and send a friend request. Sharing a link doesn’t make someone a friend.</li>
         <li><b>Usage</b>: we use account creation dates, game activity and events such as app opens and game finishes to measure how many players finish a round and come back.</li>
-        <li><b>Friends</b>: who you&apos;ve added, plus friend requests, nudges, game room invitations, reports and blocks.</li>
+        <li><b>Friends</b>: who you&apos;ve added, plus friend requests, nudges, game room invitations, reports and blocks. The list behind the bell in the app is kept for two weeks.</li>
         <li><b>Purchases</b>: which items you own. Payments are processed by Apple, Google or Stripe; we never see your card details.</li>
-        <li><b>Push notification token</b>: if you turn on notifications, so we can send daily challenge reminders, streak warnings, friend requests, and nudges and game room invitations from friends.</li>
+        <li><b>Push notification token</b>: if you turn on notifications, so we can send daily challenge reminders, streak warnings, news about custom avatars, friend requests, and nudges and game room invitations from friends.</li>
       </ul>
 
       <h2>Who we share it with</h2>

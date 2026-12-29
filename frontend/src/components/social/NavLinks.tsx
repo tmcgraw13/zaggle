@@ -4,9 +4,10 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { FiAward, FiUsers } from "react-icons/fi";
 import { useAuth } from "@/components/auth/AuthProvider";
+import BellButton from "./BellButton";
 import { useFriendRequests } from "./useFriendRequests";
 
-/** Leaderboard + friends buttons (with a badge for waiting friend requests). */
+/** Leaderboard, friends (with a badge for waiting friend requests) and the bell. */
 export default function NavLinks() {
   const path = usePathname();
   const { status } = useAuth();
@@ -26,6 +27,7 @@ export default function NavLinks() {
           </span>
         )}
       </Link>
+      <BellButton />
     </>
   );
 }

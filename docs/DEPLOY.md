@@ -116,6 +116,20 @@ to players whose streak of 2+ days is about to end, at 8pm their time (or three
 hours before the 4am Eastern drop where that falls in the afternoon or evening).
 Test it on a real phone before turning it on.
 
+`avatar_pushes` is off by default and uses the same hourly job, between 10am and 8pm the player's
+time: it tells players a custom avatar is ready if they haven't worn it, and offers one (once) to
+players after two days if they never asked. Turn it on once the app version that opens
+`/?profile=avatar` is out; the first runs reach every player who already qualifies.
+
+The admin panel's Alerts tab holds the switches, wording and timing for every push
+(`public.push_messages`) and `push_enabled`, which stops them all. Push the migrations before
+deploying `notify`: it reads its wording from that table.
+
+The bell (`notification_center`, on by default; players can't turn it off) keeps nudges, friend requests, invitations and
+avatar news for two weeks, on the web too. Its unread count is the number on the iPhone icon, which
+needs the app version that has `AppIconPlugin`. Android launchers count the notifications in the
+tray themselves, and some show a dot instead of a number.
+
 Win tallies and streak flames are behind `wins_and_streaks`, which is on by
 default. Wins are recorded by the `record-friend-wins` database cron job, which
 the migration sets up; it needs no secrets.

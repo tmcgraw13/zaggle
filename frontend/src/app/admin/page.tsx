@@ -15,6 +15,7 @@ import BarChart from "@/components/admin/BarChart";
 import ChallengePanel from "@/components/admin/ChallengePanel";
 import DuelsPanel, { type AdminDuelStats } from "@/components/admin/DuelsPanel";
 import FlagsPanel, { FlagGroups } from "@/components/admin/FlagsPanel";
+import NotificationsPanel from "@/components/admin/NotificationsPanel";
 import ReportsPanel from "@/components/admin/ReportsPanel";
 import { ago, isoDay, usd } from "@/components/admin/format";
 import {
@@ -38,6 +39,7 @@ const TABS = [
   { id: "daily", label: "Daily" },
   { id: "duels", label: "Duels" },
   { id: "ai", label: "AI" },
+  { id: "alerts", label: "Alerts" },
   { id: "flags", label: "Flags" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -347,6 +349,10 @@ function AdminDashboard() {
               <AiCallsTable calls={data.recent_ai} />
             </Section>
           )}
+        </div>
+
+        <div {...panel("alerts")}>
+          <NotificationsPanel flags={flags} onFlag={changeFlag} refreshes={refreshes} />
         </div>
 
         <div {...panel("flags")}>

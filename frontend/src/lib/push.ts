@@ -3,7 +3,7 @@
 // Push notifications in the iOS / Android app (Capacitor). The device token
 // goes to Supabase (register_push_token); the notify Edge Function sends the
 // daily reminder and friend nudges. Nothing happens on the web.
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { getSupabase } from "./supabase";
 
 export type PushState = "unsupported" | "prompt" | "granted" | "denied";
@@ -32,6 +32,15 @@ const OFF_KEY = "zaggle:push-off";
 // us ask a second time after a "no"; we don't.
 const ASKED_KEY = "zaggle:push-asked";
 const REGISTER_TIMEOUT_MS = 15_000;
+
+// Opens a page of the app. PushPrompt sets it to the router's push: loading the
+// URL instead would show the home page, which is what the app's built-in web
+// server answers for every path without a file extension.
+let openPage: (path: string) => void = () => {};
+
+export function setPushNavigation(open: (path: string) => void) {
+  openPage = open;
+}
 
 let listening: Promise<void> | null = null;
 let waiting: { resolve: () => void; reject: (err: unknown) => void }[] = [];
@@ -62,6 +71,38 @@ export async function forgetThisDevice(): Promise<void> {
   localStorage.removeItem(SAVED_KEY);
 }
 
+/** Fired when a push arrives or is tapped, so the bell reads its list again. */
+export const NOTIFICATIONS_CHANGED = "zaggle:notifications-changed";
+const changed = () => window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
+
+// ios/App/App/AppIconPlugin.swift
+const AppIcon = registerPlugin<{ setCount(options: { count: number }): Promise<void> }>("AppIcon");
+
+/**
+ * Show the bell's unread count on the app icon. The iPhone gets the number; Android counts the
+ * notifications in its tray itself, so those stay until nothing is unread.
+ */
+export async function showCount(unread: number): Promise<void> {
+  if (!native()) return;
+  try {
+    if (unread === 0 && document.visibilityState === "visible") {
+      const { PushNotifications: push } = await pushModule();
+      // Fails until this device has registered; that fires NOTIFICATIONS_CHANGED, which comes back here.
+      await push.removeAllDeliveredNotifications().catch(() => {});
+    }
+    // After emptying the tray, which also sets the number to 0.
+    if (Capacitor.isPluginAvailable("AppIcon")) await AppIcon.setCount({ count: unread });
+  } catch (err) {
+    console.warn("Showing the notification count failed:", err);
+  }
+}
+
+/** Something was read here: correct the number on the player's iPhone too. An iPhone has already set its own. */
+export function updateOtherPhones() {
+  if (Capacitor.getPlatform() === "ios") return;
+  getSupabase().functions.invoke("notify", { body: { action: "sync_count" } }).then(() => {}, () => {});
+}
+
 /** Listen for the token and for taps (opens the screen the notification points to). */
 function listen(): Promise<void> {
   listening ??= addListeners().catch((err) => {
@@ -71,8 +112,23 @@ function listen(): Promise<void> {
   return listening;
 }
 
+// Android shows a pop-up only for channels of high importance. AndroidManifest.xml
+// makes this the channel for every push; until it exists, Android uses a quiet
+// default one. Players can change it in the system settings, so a new importance
+// here only reaches them under a new id (change both places).
+const ANDROID_CHANNEL = {
+  id: "alerts",
+  name: "Reminders and friends",
+  description: "Daily challenge reminders, nudges, friend requests and game invitations",
+  importance: 4,
+  vibration: true,
+} as const;
+
 async function addListeners() {
   const { PushNotifications: push } = await pushModule();
+  if (Capacitor.getPlatform() === "android") {
+    await push.createChannel(ANDROID_CHANNEL).catch((err) => console.warn("Creating the notification channel failed:", err));
+  }
   await push.addListener("registration", async ({ value }) => {
     if (localStorage.getItem(OFF_KEY) !== null) return settle(new Error("Notifications were turned off"));
     localStorage.setItem(TOKEN_KEY, value);
@@ -83,9 +139,13 @@ async function addListeners() {
       p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       // Debug builds get sandbox APNs tokens; the server retries the other host if this guess is wrong.
       p_apns_env: platform === "ios" ? (process.env.NEXT_PUBLIC_APNS_ENV || "production") : null,
+      p_shows_count: Capacitor.isPluginAvailable("AppIcon"),
     });
     if (error) console.warn("Saving the push token failed:", error);
-    else localStorage.setItem(SAVED_KEY, "1");
+    else {
+      localStorage.setItem(SAVED_KEY, "1");
+      changed();
+    }
     settle(error ?? undefined);
   });
   await push.addListener("registrationError", (err) => {
@@ -93,9 +153,12 @@ async function addListeners() {
     settle(err);
   });
   await push.addListener("pushNotificationActionPerformed", ({ notification }) => {
-    const url = (notification.data as { url?: string } | undefined)?.url;
-    if (url && url.startsWith("/")) window.location.href = url;
+    const { url, kind } = (notification.data ?? {}) as { url?: string; kind?: string };
+    if (url?.startsWith("/")) openPage(url);
+    // Seen by tapping it, so the bell needn't count it. Kinds it doesn't list change nothing.
+    if (kind) getSupabase().rpc("read_notifications", { p_kind: kind }).then(changed, () => {});
   });
+  await push.addListener("pushNotificationReceived", changed);
 }
 
 /** Get a device token and save it. Rejects if either step fails or takes too long. */

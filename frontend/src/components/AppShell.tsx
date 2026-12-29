@@ -5,10 +5,10 @@ import { usePathname } from "next/navigation";
 import Navbar from "./Navbar";
 import { AuthProvider } from "./auth/AuthProvider";
 import { OnlineProvider } from "./social/OnlineProvider";
-import RoomInviteLetter from "./social/RoomInviteLetter";
 import PushPrompt from "./PushPrompt";
 import NewYearTheme from "./NewYearTheme";
 import { FlagsProvider } from "@/lib/flags";
+import { NotificationsProvider } from "@/lib/notifications";
 import { usePurchaseRecovery } from "@/lib/store";
 
 function PurchaseRecovery() {
@@ -31,6 +31,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <PushPrompt />
         {/* Covers the navbar too: the account sheet it opens shows the count. */}
         <OnlineProvider>
+        <NotificationsProvider>
           {showNavbar && (
             <div className="shell-nav relative z-50 shrink-0" style={{ paddingTop: "env(safe-area-inset-top)" }}>
               <Navbar />
@@ -47,7 +48,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           >
             {children}
           </main>
-          <RoomInviteLetter />
+        </NotificationsProvider>
         </OnlineProvider>
       </FlagsProvider>
     </AuthProvider>

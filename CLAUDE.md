@@ -109,7 +109,8 @@ the migration is broken: fix it.
   `frontend/src/lib/gameRules.ts` so words score instantly on screen. The server's answer
   wins, but change both files together or players will see corrections mid-round.
 - Friends are invited to rooms through `notify` (`room_invite`, one friend or all), which calls
-  `claim_room_invites`; an open app hears about it, and about the room closing, on the private channel `invites:<user id>`. Flag: `room_invites`.
+  `claim_room_invites`; they hear about it from a push and the bell (`public.notifications`, channel `notifications:<user id>`,
+  `BellButton`). The channel `invites:<user id>` is only for app versions from before the bell. Flag: `room_invites`.
 - Sound effects are lists of notes in `frontend/src/services/soundService.ts`. Browsers and Android play them with
   Web Audio; the iPhone app plays them in `ios/App/App/GameSoundPlugin.swift`, because iOS mutes Web Audio in
   silent mode. A new sound needs only the TypeScript, but change how a note is played in both.
