@@ -14,7 +14,7 @@ import { getSupabase } from "./supabase";
 
 export interface AppNotification {
   id: string;
-  kind: "nudge" | "friend_request" | "friend_accepted" | "room_invite" | "avatar_ready" | "avatar_offer";
+  kind: "daily" | "streak" | "nudge" | "friend_request" | "friend_accepted" | "room_invite" | "avatar_ready" | "avatar_offer";
   display_name: string | null;
   icon: IconType | null;
   detail: string | null;
@@ -24,6 +24,17 @@ export interface AppNotification {
   request_id: string | null;
   /** An invitation whose room is still open. */
   room_code: string | null;
+  /** The push's wording (public.push_messages) with its {words} filled in; null if this isn't pushed. */
+  title: string | null;
+  body: string | null;
+}
+
+type Row = AppNotification & { values: Record<string, string | number | null> };
+
+/** Same as in the notify function. One pass, so a player's name can't fill in anything else. */
+function fillIn({ values, ...n }: Row): AppNotification {
+  const fill = (text: string | null) => text && text.replace(/\{(\w+)\}/g, (all, key) => String(values?.[key] ?? all));
+  return { ...n, title: fill(n.title), body: fill(n.body) };
 }
 
 interface Bell {
@@ -63,11 +74,11 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       return;
     }
     const [{ data, error }, mine] = await Promise.all([
-      getSupabase().rpc("my_notifications"),
+      getSupabase().rpc("my_notifications", { p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone ?? "" }), // for reminders due by now
       getSupabase().rpc("my_push_phones"),
     ]);
     if (error || mine.error || read !== latest.current) return; // offline, or a newer answer is coming
-    const next = (data ?? []) as AppNotification[];
+    const next = ((data ?? []) as Row[]).map(fillIn);
     const unread = next.filter((n) => !n.read).length;
     setItems(next);
     setPhones(mine.data as number);

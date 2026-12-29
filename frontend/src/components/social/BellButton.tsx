@@ -106,7 +106,7 @@ function Tray({ bell, items, fresh, onClose }: {
             <div className="px-6 pt-4 pb-8 text-center">
               <FiBell size={22} aria-hidden className="mx-auto text-white/40" />
               <p className="mt-3 font-semibold">You&apos;re all caught up</p>
-              <p className="mt-1 text-sm text-white/60">Nudges, friend requests and game invitations show up here.</p>
+              <p className="mt-1 text-sm text-white/60">Reminders, nudges, friend requests and game invitations show up here.</p>
             </div>
           ) : (
             <ul>{items.map((n) => <Row key={n.id} item={n} isNew={fresh.includes(n.id) || !n.read} onLeave={onClose} />)}</ul>
@@ -118,20 +118,19 @@ function Tray({ bell, items, fresh, onClose }: {
   );
 }
 
-/** What happened, after the name of whoever did it. */
-function describe(n: AppNotification): { who: string; what: string; page: string | null } {
+const PAGES: Partial<Record<AppNotification["kind"], string>> = {
+  daily: "/daily", streak: "/daily", nudge: "/daily",
+  friend_request: "/friends", friend_accepted: "/friends",
+  avatar_ready: "/?profile=avatar", avatar_offer: "/?profile=avatar",
+};
+
+/** What it says, in the push's words, and where a tap goes. */
+function describe(n: AppNotification): { title: string; text: string; page: string | null } {
   const who = n.display_name ?? "A player";
-  switch (n.kind) {
-    case "nudge": return { who, what: "nudged you to play today’s Zaggle", page: "/daily" };
-    case "friend_request": return { who, what: "wants to be friends", page: n.request_id ? null : "/friends" };
-    case "friend_accepted": return { who, what: "accepted your friend request", page: "/friends" };
-    case "room_invite":
-      return n.room_code
-        ? { who, what: "invited you to a live game", page: `/room?code=${n.room_code}` }
-        : { who, what: "invited you to a game that has ended", page: null };
-    case "avatar_ready": return { who: n.detail ?? "Your avatar", what: n.detail ? "is ready to wear" : "is ready", page: "/?profile=avatar" };
-    case "avatar_offer": return { who: "Want your own avatar?", what: "Tell us your idea and we’ll draw it. Free for now.", page: "/?profile=avatar" };
-  }
+  if (n.kind === "room_invite" && !n.room_code) return { title: who, text: "invited you to a game that has ended", page: null };
+  if (n.kind === "friend_accepted") return { title: who, text: "accepted your friend request", page: "/friends" };
+  const page = n.room_code ? `/room?code=${n.room_code}` : n.request_id ? null : PAGES[n.kind] ?? null;
+  return { title: n.title ?? "Zaggle", text: n.body ?? "", page };
 }
 
 function shortAgo(iso: string): string {
@@ -146,7 +145,7 @@ function Row({ item, isNew, onLeave }: { item: AppNotification; isNew: boolean; 
   const { refresh } = useNotifications();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { who, what, page } = describe(item);
+  const { title, text, page } = describe(item);
   const open = () => {
     onLeave();
     // Joining another room means leaving this one.
@@ -171,10 +170,10 @@ function Row({ item, isNew, onLeave }: { item: AppNotification; isNew: boolean; 
   const content = (
     <>
       <span aria-hidden className="relative w-10 h-10 flex-shrink-0 rounded-full bg-white/[0.07] p-1.5 flex items-center justify-center text-lg">
-        {item.icon ? <PlayerIcon icon={item.icon} /> : "🎨"}
+        {item.icon ? <PlayerIcon icon={item.icon} /> : item.kind === "daily" ? "⚡" : item.kind === "streak" ? "🔥" : "🎨"}
       </span>
       <span className="flex-1 min-w-0 text-sm leading-snug break-words text-white/70">
-        <b className="font-bold text-white">{who}</b> {what}
+        <b className="font-bold text-white">{title}</b> {text}
       </span>
       <span className="flex-shrink-0 flex items-center gap-1.5 text-xs text-white/55 tabular-nums">
         {shortAgo(item.created_at)}

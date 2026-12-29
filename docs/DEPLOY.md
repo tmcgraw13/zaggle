@@ -126,8 +126,11 @@ The admin panel's Alerts tab holds the switches, wording and timing for every pu
 (`public.push_messages`) and `push_enabled`, which stops them all. Push the migrations before
 deploying `notify`: it reads its wording from that table.
 
-The bell (`notification_center`, on by default; players can't turn it off) keeps nudges, friend requests, invitations and
-avatar news for two weeks, on the web too. Its unread count is the number on the iPhone icon, which
+The bell (`notification_center`, on by default; players can't turn it off) keeps everything that is
+pushed, on the web too, in the push's own words from the Alerts tab. Daily and streak reminders are
+there one at a time, from the same hour as the push, until the player plays or the day ends; the rest
+stays for two weeks. A new kind of push needs a place in `public.notifications` as well
+(`supabase/tests/bell_matches_push.sql` checks). `push_enabled` stops only pushes, not the bell. Its unread count is the number on the iPhone icon, which
 needs the app version that has `AppIconPlugin`. Android launchers count the notifications in the
 tray themselves, and some show a dot instead of a number.
 
