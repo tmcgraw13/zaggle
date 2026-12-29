@@ -1,14 +1,15 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FiRefreshCw } from "react-icons/fi";
 import SignIn from "@/components/auth/SignIn";
 import { useAuth } from "@/components/auth/AuthProvider";
 import LeaderList from "@/components/social/LeaderList";
+import Podium from "@/components/social/Podium";
 import { useFlags } from "@/lib/flags";
-import { dailyStatus, leaderboard, type LeaderRow } from "@/lib/social";
+import { dailyStatus, friendResults, leaderboard, leaderboardWinners, type LeaderRow, type Winner } from "@/lib/social";
 
 type Tab = "today" | "week" | "friends";
 
@@ -17,6 +18,17 @@ const TABS: { id: Tab; label: string; blurb: string; prize?: string }[] = [
   { id: "week", label: "This week", blurb: "Everyone's daily scores added up, Monday 4am to Monday 4am ET.", prize: "Win 💎: 5 for 1st, 3 for 2nd, 1 for 3rd" },
   { id: "friends", label: "Friends", blurb: "You and friends who've played this week, ranked by total score." },
 ];
+
+/** Who won the last finished day or week on this board. The page still works without them. */
+async function lastWinners(tab: Tab): Promise<Winner[]> {
+  try {
+    if (tab === "friends") return (await friendResults())?.week ?? [];
+    const winners = await leaderboardWinners();
+    return (tab === "today" ? winners?.yesterday : winners?.week) ?? [];
+  } catch {
+    return [];
+  }
+}
 
 export default function LeaderboardPage() {
   return (
@@ -33,20 +45,28 @@ function Leaderboards() {
   const initial = (params.get("tab") as Tab) || "today";
   const [tab, setTab] = useState<Tab>(TABS.some((t) => t.id === initial) ? initial : "today");
   const [rows, setRows] = useState<LeaderRow[] | null>(null);
+  const [winners, setWinners] = useState<Winner[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0); // so a slow answer for another tab is ignored
   const [canPlay, setCanPlay] = useState<boolean | null>(null); // off until known, so the button doesn't flash
 
   const load = useCallback(async () => {
     if (status !== "ready") return;
+    const request = ++latest.current;
     setRows(null);
+    setWinners([]);
     setError(null);
     // Each player gets one run a day; a run still in progress can be resumed.
     dailyStatus()
       .then((d) => setCanPlay(!d.played || d.in_progress))
       .catch(() => setCanPlay(true));
     try {
-      setRows(await leaderboard(tab));
+      const [board, last] = await Promise.all([leaderboard(tab), lastWinners(tab)]);
+      if (request !== latest.current) return;
+      setRows(board);
+      setWinners(last);
     } catch (e) {
+      if (request !== latest.current) return;
       setError(e instanceof Error ? e.message : "Couldn't load the leaderboard.");
       setRows([]);
     }
@@ -104,6 +124,15 @@ function Leaderboards() {
       {rows === null ? (
         <div className="mx-auto my-10 w-8 h-8 rounded-full border-4 border-white/10 border-t-zap animate-spin" />
       ) : (
+        <>
+        {flags.weekly_medals && (
+          <Podium
+            title={tab === "today" ? "Yesterday’s winner" : "Last week’s winners"}
+            winners={winners}
+            period={tab === "today" ? "yesterday" : "last week"}
+            showDiamonds={flags.diamonds}
+          />
+        )}
         <LeaderList
           rows={rows}
           friendsList={tab === "friends"}
@@ -111,6 +140,7 @@ function Leaderboards() {
           secondary={tab === "friends" ? (r) => (r.played_today ? `Today: ${r.today_score}` : "Not played today") : undefined}
           empty={tab === "today" ? "No scores yet today. Be the first!" : tab === "friends" ? "None of you have played this week yet." : "No scores yet this week."}
         />
+        </>
       )}
 
       {needsFriends && (

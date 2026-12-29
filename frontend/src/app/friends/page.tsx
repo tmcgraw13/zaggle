@@ -27,7 +27,6 @@ import { formatAsTyped } from "@/lib/phone";
 import { inviteUrl, shareInviteText } from "@/lib/invite";
 import { buzz } from "@/lib/haptics";
 import { useFlags } from "@/lib/flags";
-import FriendResults from "@/components/social/FriendResults";
 import FriendRow, { MyRow } from "@/components/social/FriendRow";
 import StatsLegend from "@/components/social/StatsLegend";
 import PlayerSearch from "@/components/social/PlayerSearch";
@@ -258,8 +257,6 @@ export default function FriendsPage() {
           <FiShare2 size={16} /> Share an invite
         </button>
       </section>
-
-      {flags.weekly_medals && results && <FriendResults results={results} />}
 
       {/* The player, then their friends */}
       <section className="space-y-2">

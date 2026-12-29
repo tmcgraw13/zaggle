@@ -67,18 +67,20 @@ export const listFriends = () => rpc<Friend[]>("my_friends");
 export type MyStats = Omit<Friend, "nudged_today" | "badges">;
 export const myStats = () => rpc<MyStats>("my_stats");
 
-/** A place among you and your friends last week. */
-export interface FriendResult {
+/** A place on the podium of a finished day or week. */
+export interface Winner {
   place: 1 | 2 | 3;
   user_id: string;
   display_name: string;
   icon: IconType;
   score: number;
   is_me: boolean;
+  /** What it paid. Only on results against everyone. */
+  diamonds?: number;
 }
 export interface FriendResults {
-  /** Last week's top three, best first. */
-  week: FriendResult[];
+  /** Last week's top three among you and your friends, best first. */
+  week: Winner[];
 }
 /** Null while the weekly_medals flag is off. */
 export const friendResults = () => rpc<FriendResults | null>("friend_results");
@@ -128,6 +130,16 @@ export interface LeaderRow {
 }
 
 export const leaderboard = (scope: LeaderboardScope) => rpc<LeaderRow[]>("leaderboard", { p_scope: scope });
+
+/** Results against everyone, best first. */
+export interface LeaderboardWinners {
+  /** Yesterday's winner, or nobody. */
+  yesterday: Winner[];
+  /** Last week's top three. */
+  week: Winner[];
+}
+/** Null while the weekly_medals flag is off. */
+export const leaderboardWinners = () => rpc<LeaderboardWinners | null>("leaderboard_winners");
 
 // ------------------------------------------------------------ daily challenge
 export interface DailyStatus {

@@ -4,11 +4,15 @@ const MEDALS = {
   3: { icon: "🥉", name: "Bronze" },
 };
 
-/** Last week's gold, silver or bronze. */
-export default function Medal({ place, className = "" }: { place: 1 | 2 | 3; className?: string }) {
+/** Gold, silver or bronze, from last week unless it says otherwise. */
+export default function Medal({ place, period = "last week", className = "" }: {
+  place: 1 | 2 | 3;
+  period?: "yesterday" | "last week";
+  className?: string;
+}) {
   const { icon, name } = MEDALS[place];
   return (
-    <span role="img" aria-label={`${name} medal last week`} title={`${name} medal last week`} className={`flex-shrink-0 leading-none ${className}`}>
+    <span role="img" aria-label={`${name} medal ${period}`} title={`${name} medal ${period}`} className={`flex-shrink-0 leading-none ${className}`}>
       {icon}
     </span>
   );
