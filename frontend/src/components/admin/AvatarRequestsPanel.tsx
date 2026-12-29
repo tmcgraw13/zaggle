@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import AvatarStudio, { AvatarDraft, draftFile } from "@/components/admin/AvatarStudio";
+import type { QueueProps } from "@/components/admin/types";
 import { getSupabase } from "@/lib/supabase";
 
 interface RequestRow {
@@ -29,18 +30,24 @@ const MAX_BYTES = 2 * 1024 * 1024; // the avatars bucket's limit
 const bucket = () => getSupabase().storage.from("avatars");
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
-export default function AvatarRequestsPanel() {
+export default function AvatarRequestsPanel({ refreshes, onCount }: QueueProps) {
   const [rows, setRows] = useState<RequestRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const { data, error } = await getSupabase().rpc("admin_avatar_requests");
-    if (error) setError(error.message);
-    setRows((data as RequestRow[]) ?? []);
-  }, []);
+    if (error) {
+      setError(error.message);
+      return setRows((shown) => shown ?? []); // keep requests being worked on
+    }
+    const next = (data as RequestRow[]) ?? [];
+    setRows(next);
+    onCount(next.filter((r) => r.status === "open").length);
+  }, [onCount]);
   useEffect(() => {
+    setError(null);
     load();
-  }, [load]);
+  }, [load, refreshes]);
 
   if (rows === null) return <p className="text-white/40 text-sm">Loading…</p>;
   const open = rows.filter((r) => r.status === "open");

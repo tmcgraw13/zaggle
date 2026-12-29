@@ -74,7 +74,7 @@ In the Supabase dashboard:
 
 1. Sign in once in the app (or on the web) with your real number.
 2. `make admin-grant-prod PHONE=+1...`
-3. In **Admin → AI keys**, add your Anthropic and/or OpenAI key. Each key is
+3. In **Admin → AI → AI keys**, add your Anthropic and/or OpenAI key. Each key is
    tested as soon as it's saved (free: it lists the provider's models, so no
    tokens are billed).
 4. For OpenAI, add the model under **AI models & prices** first. Use the exact
@@ -167,7 +167,7 @@ make android-prod   # signed .aab → upload to Play Console (closed test first)
 - [ ] In a room, tap Invite friends and send a letter to all friends. Another phone gets the push, or
       the letter if the app is open; Join brings their character through the portal.
 - [ ] Report and block a non-friend from a leaderboard, then reset their name from
-      Admin → Player reports.
+      Admin → Players → Player reports.
 - [ ] `zaggle@tek19.com` (on the legal pages) receives mail.
 
 ### Moderation (App Store guideline 1.2)
@@ -182,7 +182,7 @@ blocking and a way to act on reports. All four are in place:
 - **Report / block:** tap a non-friend on the Today or This week leaderboard, then tap
   Report. For a friend, tap … next to their name on the Friends page, then Report.
   Blocking hides them from your leaderboards and stops requests and nudges.
-- **Act:** Admin → Player reports: Dismiss, Reset name (they must pick a new
+- **Act:** Admin → Players → Player reports: Dismiss, Reset name (they must pick a new
   one) or Ban (hidden everywhere, can't play the daily challenge).
 - **Terms:** players agree to the Terms (zero tolerance for objectionable
   content) at sign-in.

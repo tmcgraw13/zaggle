@@ -153,7 +153,7 @@ The review account:
    `1555555XXXX` number with a 6-digit code only you and the reviewers know. Ours
    are in `pass`: `zaggle/prod/review-phone` and `zaggle/prod/review-code`.
 2. `make review-account-prod PHONE=$(pass show zaggle/prod/review-phone)`
-3. Admin → turn on `app_review_account`, then sign in once with the number and
+3. Admin → Flags → turn on `app_review_account`, then sign in once with the number and
    give it a clean name and username (names containing "zaggle" are blocked).
 4. After approval, turn the flag off. That signs the account out, blocks its
    sign-in and hides it from players. Turn it back on for the next review.
