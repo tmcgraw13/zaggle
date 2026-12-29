@@ -14,7 +14,7 @@ import { getSupabase } from "./supabase";
 
 export interface AppNotification {
   id: string;
-  kind: "nudge" | "friend_request" | "friend_accepted" | "room_invite" | "avatar_ready";
+  kind: "nudge" | "friend_request" | "friend_accepted" | "room_invite" | "avatar_ready" | "avatar_offer";
   display_name: string | null;
   icon: IconType | null;
   detail: string | null;

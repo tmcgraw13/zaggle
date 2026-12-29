@@ -130,6 +130,7 @@ function describe(n: AppNotification): { who: string; what: string; page: string
         ? { who, what: "invited you to a live game", page: `/room?code=${n.room_code}` }
         : { who, what: "invited you to a game that has ended", page: null };
     case "avatar_ready": return { who: n.detail ?? "Your avatar", what: n.detail ? "is ready to wear" : "is ready", page: "/?profile=avatar" };
+    case "avatar_offer": return { who: "Want your own avatar?", what: "Tell us your idea and we’ll draw it. Free for now.", page: "/?profile=avatar" };
   }
 }
 
@@ -181,19 +182,21 @@ function Row({ item, isNew, onLeave }: { item: AppNotification; isNew: boolean; 
       </span>
     </>
   );
+  // Its own button, so it's clear what a tap does.
+  const action = item.room_code ? `Join room ${item.room_code}` : item.kind === "avatar_offer" ? "Request my avatar" : null;
   const row = "w-full flex items-center gap-3 p-2 rounded-2xl text-left";
 
   return (
     <li>
-      {page && item.kind !== "room_invite" ? (
+      {page && !action ? (
         <button type="button" className={`${row} transition-colors hover:bg-white/[0.06] active:bg-white/10`} onClick={open}>{content}</button>
       ) : (
         <div className={row}>{content}</div>
       )}
-      {(item.request_id || item.room_code) && (
+      {(item.request_id || action) && (
         <div className="pl-[3.75rem] pb-2 flex gap-2">
-          {item.room_code ? (
-            <button type="button" className="tray-action bg-zap text-ink" onClick={open}>Join room {item.room_code}<FiChevronRight aria-hidden /></button>
+          {action ? (
+            <button type="button" className="tray-action bg-zap text-ink" onClick={open}>{action}<FiChevronRight aria-hidden /></button>
           ) : (
             <>
               <button type="button" className="tray-action bg-zap text-ink" disabled={busy} onClick={() => answer(true)}>Accept</button>

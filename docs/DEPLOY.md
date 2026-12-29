@@ -118,7 +118,8 @@ Test it on a real phone before turning it on.
 
 `avatar_pushes` is off by default and uses the same hourly job, between 10am and 8pm the player's
 time: it tells players a custom avatar is ready if they haven't worn it, and offers one (once) to
-players after two days if they never asked. Turn it on once the app version that opens
+players after two days if they never asked. The offer also goes in the bell (`avatar-offers`
+database cron job), so web players see it. Turn it on once the app version that opens
 `/?profile=avatar` is out; the first runs reach every player who already qualifies.
 
 The admin panel's Alerts tab holds the switches, wording and timing for every push
