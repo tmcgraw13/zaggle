@@ -14,7 +14,7 @@ import { getSupabase } from "./supabase";
 
 export interface AppNotification {
   id: string;
-  kind: "daily" | "streak" | "nudge" | "friend_request" | "friend_accepted" | "room_invite" | "avatar_ready" | "avatar_offer";
+  kind: "daily" | "streak" | "nudge" | "friend_request" | "friend_accepted" | "room_invite" | "avatar_ready" | "avatar_offer" | "announcement";
   display_name: string | null;
   icon: IconType | null;
   detail: string | null;
@@ -27,6 +27,8 @@ export interface AppNotification {
   /** The push's wording (public.push_messages) with its {words} filled in; null if this isn't pushed. */
   title: string | null;
   body: string | null;
+  /** Where an announcement goes; empty if nowhere. */
+  page: string | null;
 }
 
 type Row = AppNotification & { values: Record<string, string | number | null> };

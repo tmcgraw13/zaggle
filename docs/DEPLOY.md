@@ -134,6 +134,17 @@ stays for two weeks. A new kind of push needs a place in `public.notifications` 
 needs the app version that has `AppIconPlugin`. Android launchers count the notifications in the
 tray themselves, and some show a dot instead of a number.
 
+**Announcements** (Alerts tab, `public.announcements`): one message to everyone, to players who have
+never opened the app, or only to yourself as a test; in the bell, as a push, or both. Web players only
+have the bell. Apps from before `my_notifications(p_tz)` don't get announcements in the bell. Apple
+allows promotional pushes only to players who opted in to them, so keep pushes to news about the game.
+
+`app_popup` (off by default) offers the app on the website, to visitors and to players without a phone
+that gets pushes. It links to the store on a phone and to `/get-app` on a computer, whose QR code
+(`frontend/public/get-app-qr.svg`) opens `https://zaggle.io/get-app`. The store links are in `lib/platform.ts`.
+Safari on iPhones and iPads shows Apple's own bar instead (Smart App Banner, the `itunes` tag in
+`app/layout.tsx`). No flag turns it off, and the simulator can't show it: check it on a real iPhone.
+
 Win tallies and streak flames are behind `wins_and_streaks`, which is on by
 default. Wins are recorded by the `record-friend-wins` database cron job, which
 the migration sets up; it needs no secrets.
@@ -155,12 +166,12 @@ built into the app and the website: `/privacy`, `/terms`, `/support`.
 **iOS:**
 
 ```sh
-make ios-archive              # prod build, version 1.0, build number = now
-make ios-archive VERSION=1.1  # later releases
-make verify-ios               # preflight: arm64, privacy manifest, no local URLs, legal pages
+make ios-archive              # prod build + preflight, then opens it in Organizer; VERSION from the Makefile
+make ios-archive VERSION=1.2  # Apple closes a version once it is approved: raise it every release
+make verify-ios               # the preflight alone: arm64, privacy manifest, no local URLs, legal pages
 ```
 
-Then Xcode → Window → Organizer → the archive → **Distribute App** → App Store
+Then in Organizer, on the new archive: **Distribute App** → App Store
 Connect → Upload. It shows up in TestFlight after processing (about 15
 minutes). `make ios-prod` opens the project in Xcode instead, for running on
 your own phone.

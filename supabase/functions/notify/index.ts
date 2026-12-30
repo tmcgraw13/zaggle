@@ -20,6 +20,9 @@
 //
 //   ADMIN:  { action: "test", kind }
 //     Send one of the messages, filled with examples, to the admin's own devices.
+//   ADMIN:  { action: "announce", id, title, body, page, audience, bell, push }
+//     One message to everyone, to players without the app, or to the admin alone:
+//     in the bell, as a push, or both. The same id is only ever sent once.
 //   PLAYER: { action: "sync_count" }
 //     Correct the number on their iPhone's icon after reading the bell elsewhere.
 //
@@ -287,13 +290,24 @@ async function sendAll(admin: SupabaseClient, devices: Device[], m: Message) {
       }
     }),
   );
-  if (m.kind && devices.length) {
+  // Announcements keep their own counts, in public.announcements.
+  if (m.kind && m.kind !== "announcement" && devices.length) {
     const { error } = await admin.rpc("count_pushes", {
       p_kind: m.kind, p_sent: tally.sent, p_gone: tally.gone, p_failed: tally.failed, p_skipped: tally.skipped,
     });
     if (error) console.error("count_pushes failed:", error);
   }
   return tally;
+}
+
+interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  page: string;
+  audience: string;
+  bell: boolean;
+  push: boolean;
 }
 
 type Reminder = Device & { user_id: string };
@@ -340,7 +354,7 @@ Deno.serve(async (req) => {
 
   const url = Deno.env.get("SUPABASE_URL")!;
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const body = (await req.json().catch(() => ({}))) as { action?: string; friend_id?: string; code?: string; request_id?: string; kind?: string };
+  const body = (await req.json().catch(() => ({}))) as { action?: string; friend_id?: string; code?: string; request_id?: string; kind?: string } & Partial<Announcement>;
 
   // ---- hourly reminders (pg_cron) and friend requests (database trigger)
   const sentSecret = req.headers.get("x-cron-secret");
@@ -398,6 +412,38 @@ Deno.serve(async (req) => {
     if (error) return json({ error: "Couldn't find your devices" }, 500);
     const tally = await sendAll(admin, data as Device[], { ...config.message(kind, config.samples.get(kind)), kind: undefined });
     return json({ devices: data.length, ...tally });
+  }
+
+  // ---- an admin's announcement
+  if (body.action === "announce") {
+    const { data: isAdmin } = await asUser.rpc("is_admin");
+    if (isAdmin !== true) return json({ error: "Admins only" }, 403);
+    const { id, title, body: text, page = "", audience, bell = false, push = false } = body as Partial<Announcement>;
+    if (!id || !title?.trim() || !text?.trim() || !audience) return json({ error: "Something is missing" }, 400);
+    if (push && config.paused) return json({ error: "Pushes are paused" }, 409);
+    if (bell && !config.bell) return json({ error: "The bell is off" }, 409);
+
+    const { data, error } = await admin.rpc("claim_announcement", {
+      p_id: id, p_admin: user.id, p_title: title, p_body: text, p_page: page, p_audience: audience, p_bell: bell, p_push: push,
+    });
+    if (error) {
+      console.error("claim_announcement failed:", error);
+      return json({ error: "Couldn't send" }, 500);
+    }
+    if (!data) return json({ result: "already_sent" });
+
+    const { players, tokens } = data as { players: number; tokens: Device[] };
+    // Whoever gets the push has the app, and older versions don't have the /get-app page.
+    const message: Message = { kind: "announcement", title: title.trim(), body: text.trim(), url: page === "/get-app" ? "/" : page };
+    const totals: Record<string, number> = { sent: 0, gone: 0, failed: 0, skipped: 0 };
+    for (let i = 0; i < tokens.length; i += 100) {
+      const tally = await sendAll(admin, tokens.slice(i, i + 100), message);
+      for (const k of Object.keys(totals)) totals[k] += tally[k];
+      // Saved as it goes, so the dashboard is right even if this is cut short.
+      const { error: countError } = await admin.from("announcements").update(totals).eq("id", id);
+      if (countError) console.error("counting the announcement failed:", countError);
+    }
+    return json({ result: "ok", players, devices: tokens.length, ...totals });
   }
 
   // ---- they read their notifications on another device: only the number changes

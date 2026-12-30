@@ -25,6 +25,8 @@ export const metadata: Metadata = {
     statusBarStyle: "black-translucent",
     title: "Zaggle",
   },
+  // Safari's own "get the app" bar on iPhones and iPads. Not in the apps' build.
+  ...(process.env.NEXT_OUTPUT === "export" ? {} : { itunes: { appId: "6850956039" } }),
   // Next 14 only emits the deprecated apple- tag; Chrome wants the standard one too.
   other: { "mobile-web-app-capable": "yes" },
 };

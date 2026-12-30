@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FiChevronDown, FiSend } from "react-icons/fi";
 import { getSupabase } from "@/lib/supabase";
+import AnnouncePanel from "./AnnouncePanel";
 import BarChart from "./BarChart";
 import { FlagSwitch } from "./FlagsPanel";
 import type { Flag } from "./types";
@@ -29,6 +30,8 @@ interface Overview {
   reachable: number;
   ios: number;
   android: number;
+  announce_everyone: number;
+  announce_no_app: number;
   week: Record<string, Counts>;
   daily: { day: string; sent: number }[];
 }
@@ -66,6 +69,7 @@ export default function NotificationsPanel({ flags, onFlag, refreshes }: {
 
   const master = flags.find((f) => f.key === "push_enabled");
   const bell = flags.find((f) => f.key === "notification_center");
+  const popup = flags.find((f) => f.key === "app_popup");
   const groups = messages.map((m) => m.flag).filter((f, i, all) => all.indexOf(f) === i);
 
   return (
@@ -77,9 +81,19 @@ export default function NotificationsPanel({ flags, onFlag, refreshes }: {
           {!master.enabled && <p className="text-amber-300 text-sm">Paused. Nothing is sent until you turn this back on.</p>}
         </Section>
       )}
-      {bell && (
+      {overview && (
+        <AnnouncePanel
+          reach={{ everyone: overview.announce_everyone, no_app: overview.announce_no_app, phones: overview.ios + overview.android }}
+          pushOn={master?.enabled !== false}
+          bellOn={bell?.enabled === true}
+          refreshes={refreshes}
+          onSent={load}
+        />
+      )}
+      {(bell || popup) && (
         <Section title="In the app and on the web">
-          <div className="glass !rounded-2xl p-4"><FlagSwitch flag={bell} onChange={onFlag} /></div>
+          {bell && <div className="glass !rounded-2xl p-4"><FlagSwitch flag={bell} onChange={onFlag} /></div>}
+          {popup && <div className="glass !rounded-2xl p-4"><FlagSwitch flag={popup} onChange={onFlag} /></div>}
         </Section>
       )}
       {overview && (

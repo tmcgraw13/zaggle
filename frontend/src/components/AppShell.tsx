@@ -6,6 +6,7 @@ import Navbar from "./Navbar";
 import { AuthProvider } from "./auth/AuthProvider";
 import { OnlineProvider } from "./social/OnlineProvider";
 import PushPrompt from "./PushPrompt";
+import AppPopup from "./AppPopup";
 import NewYearTheme from "./NewYearTheme";
 import { FlagsProvider } from "@/lib/flags";
 import { NotificationsProvider } from "@/lib/notifications";
@@ -48,6 +49,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           >
             {children}
           </main>
+          <AppPopup />
         </NotificationsProvider>
         </OnlineProvider>
       </FlagsProvider>

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { FiBell, FiChevronRight } from "react-icons/fi";
 import PlayerIcon from "@/app/room/(game-components)/PlayerIcon";
 import { useNotifications, type AppNotification } from "@/lib/notifications";
+import { isNativeApp, storeForThisDevice } from "@/lib/platform";
 import { leaveRoom } from "@/lib/rooms";
 import { respondToRequest } from "@/lib/social";
 import { FRIENDS_CHANGED } from "./useFriendRequests";
@@ -124,11 +125,18 @@ const PAGES: Partial<Record<AppNotification["kind"], string>> = {
   avatar_ready: "/?profile=avatar", avatar_offer: "/?profile=avatar",
 };
 
+const GET_APP = "/get-app";
+
 /** What it says, in the push's words, and where a tap goes. */
 function describe(n: AppNotification): { title: string; text: string; page: string | null } {
   const who = n.display_name ?? "A player";
   if (n.kind === "room_invite" && !n.room_code) return { title: who, text: "invited you to a game that has ended", page: null };
   if (n.kind === "friend_accepted") return { title: who, text: "accepted your friend request", page: "/friends" };
+  if (n.kind === "announcement") {
+    // The app has no use for a link to itself.
+    const page = n.page === GET_APP && isNativeApp() ? null : n.page;
+    return { title: n.title ?? "Zaggle", text: n.body ?? "", page: page || null };
+  }
   const page = n.room_code ? `/room?code=${n.room_code}` : n.request_id ? null : PAGES[n.kind] ?? null;
   return { title: n.title ?? "Zaggle", text: n.body ?? "", page };
 }
@@ -148,6 +156,8 @@ function Row({ item, isNew, onLeave }: { item: AppNotification; isNew: boolean; 
   const { title, text, page } = describe(item);
   const open = () => {
     onLeave();
+    const store = page === GET_APP && storeForThisDevice();
+    if (store) return window.location.assign(store);
     // Joining another room means leaving this one.
     const here = window.location.pathname.startsWith("/room") && new URLSearchParams(window.location.search).get("code");
     if (item.room_code && here) leaveRoom(here.toUpperCase()).catch(() => {});
@@ -170,7 +180,7 @@ function Row({ item, isNew, onLeave }: { item: AppNotification; isNew: boolean; 
   const content = (
     <>
       <span aria-hidden className="relative w-10 h-10 flex-shrink-0 rounded-full bg-white/[0.07] p-1.5 flex items-center justify-center text-lg">
-        {item.icon ? <PlayerIcon icon={item.icon} /> : item.kind === "daily" ? "⚡" : item.kind === "streak" ? "🔥" : "🎨"}
+        {item.icon ? <PlayerIcon icon={item.icon} /> : item.kind === "daily" ? "⚡" : item.kind === "streak" ? "🔥" : item.kind === "announcement" ? "📣" : "🎨"}
       </span>
       <span className="flex-1 min-w-0 text-sm leading-snug break-words text-white/70">
         <b className="font-bold text-white">{title}</b> {text}
@@ -182,7 +192,7 @@ function Row({ item, isNew, onLeave }: { item: AppNotification; isNew: boolean; 
     </>
   );
   // Its own button, so it's clear what a tap does.
-  const action = item.room_code ? `Join room ${item.room_code}` : item.kind === "avatar_offer" ? "Request my avatar" : null;
+  const action = item.room_code ? `Join room ${item.room_code}` : item.kind === "avatar_offer" ? "Request my avatar" : page === GET_APP ? "Get the app" : null;
   const row = "w-full flex items-center gap-3 p-2 rounded-2xl text-left";
 
   return (

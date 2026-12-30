@@ -26,8 +26,8 @@ against a localhost URL.
 | | `make cron-setup` / `make drop-now` | Wire / trigger the daily-challenge drop (hourly, creates letters at 4am) (and hourly reminders) |
 | **Local · Apps** | `make ios-local` / `make android-local` | Run the app in the simulator / emulator against local services |
 | **Production** | `make creds-show` | Show what a prod build would use (masked) |
-| | `make ios-prod` / `make ios-archive` | Build with prod creds, open Xcode / archive |
-| | `make verify-ios` | Preflight the archive before App Store upload |
+| | `make ios-prod` / `make ios-archive` | Build with prod creds, open Xcode / archive, preflight and open in Organizer |
+| | `make verify-ios` | Run the archive's preflight again (`ios-archive` already does) |
 | | `make android-prod` | Signed Play Store bundle |
 | | `make db-push-prod` | Push migrations to production |
 | | `make functions-deploy` | Deploy Edge Functions |
@@ -95,6 +95,9 @@ the migration is broken: fix it.
   player-facing features behind a flag (`useFlags()` in the app).
 - Push goes through the `notify` Edge Function: APNs directly for iOS, FCM for
   Android. Device tokens live in `public.push_tokens` (service role only).
+- Announcements (Alerts tab) go through `notify` `announce` and `claim_announcement`, once per id. Their taps open
+  pages listed in `public.announcements`' check. Never link to the stores inside the apps (Apple rejects mentions of
+  Google Play): `/get-app` and `AppPopup` check `isNativeApp()`.
 - Deployment steps: `docs/DEPLOY.md`.
 
 ## Rooms and the App Build

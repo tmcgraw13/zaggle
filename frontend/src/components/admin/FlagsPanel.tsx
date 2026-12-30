@@ -24,7 +24,7 @@ const GROUPS: { title: string; keys: string[] }[] = [
 ];
 
 /** On the Alerts tab, next to what they send. */
-const ON_ALERTS_TAB = ["push_enabled", "daily_reminders", "streak_reminders", "nudges", "friend_request_push", "avatar_pushes", "notification_center"];
+const ON_ALERTS_TAB = ["push_enabled", "daily_reminders", "streak_reminders", "nudges", "friend_request_push", "avatar_pushes", "notification_center", "app_popup"];
 
 /** Every other flag, grouped by what it's for. */
 export function FlagGroups({ flags, onChange }: { flags: Flag[]; onChange: (f: Flag) => void }) {
