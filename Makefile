@@ -131,7 +131,7 @@ help:
 	@echo "  creds-show        Show where each build credential resolved from (masked)"
 	@echo "  app-prod          Build the web bundle with prod creds and sync into iOS + Android"
 	@echo "  ios-prod          app-prod, then open Xcode (Product > Archive to upload)"
-	@echo "  ios-archive       app-prod, then archive from the command line"
+	@echo "  ios-archive       app-prod, then archive, preflight and open it in Xcode Organizer"
 	@echo "  verify-ios        Preflight the archive before App Store upload"
 	@echo "  android-prod      app-prod, then build a signed Play Store bundle (.aab)"
 	@echo "  android-keystore-restore  Recover the Android upload key from pass"
@@ -328,8 +328,8 @@ ios-prod: app-prod
 IOS_ARCHIVE := $(FRONTEND)/build/Zaggle.xcarchive
 # Every upload to App Store Connect needs a higher build number, so it's the
 # build time (yyyymmddHHMM). VERSION is what players see; bump it per release:
-#   make ios-archive VERSION=1.1
-VERSION ?= 1.0
+#   make ios-archive VERSION=1.2
+VERSION ?= 1.1
 BUILD_NUMBER ?= $(shell date +%Y%m%d%H%M)
 ios-archive: app-prod
 	@rm -rf $(IOS_ARCHIVE)
@@ -337,7 +337,9 @@ ios-archive: app-prod
 		-destination 'generic/platform=iOS' -archivePath ../../build/Zaggle.xcarchive \
 		MARKETING_VERSION=$(VERSION) CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) \
 		-allowProvisioningUpdates archive
-	@echo "Archive: $(IOS_ARCHIVE)  →  run 'make verify-ios', then upload from Xcode Organizer"
+	@$(MAKE) --no-print-directory verify-ios
+	@open $(IOS_ARCHIVE)
+	@echo "Archive: $(IOS_ARCHIVE)  →  in Xcode Organizer: Distribute App → App Store Connect → Upload"
 
 # Preflight before uploading to App Store Connect (from va-vino): no simulator
 # (x86_64) slices in embedded frameworks, and the export compliance key set.
