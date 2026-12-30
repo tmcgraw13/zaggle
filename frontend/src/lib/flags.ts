@@ -10,7 +10,7 @@ import { getSupabase, supabaseConfigured } from "./supabase";
  * Admins flip them in the dashboard. A single snapshot keeps the background,
  * menu and countdown in sync, even when a player changes accounts.
  */
-const DEFAULTS: Record<string, boolean> = { live_games: false, daily_reminders: false, nudges: false, character_store: false, online_count: false, wins_and_streaks: false, streak_reminders: false, avatar_requests: false, avatar_pushes: false, notification_center: false, friend_search: false, practice_round: false, badges: false, new_years_theme: false, new_years_ball: false, new_years_year: false, new_years_countdown: false, new_years_greeting: false, duel_stats: false, daily_friends: false, room_invites: false, friend_request_push: false, weekly_medals: false, diamonds: false };
+const DEFAULTS: Record<string, boolean> = { live_games: false, daily_reminders: false, nudges: false, character_store: false, online_count: false, wins_and_streaks: false, streak_reminders: false, avatar_requests: false, avatar_pushes: false, notification_center: false, friend_search: false, practice_round: false, badges: false, new_years_theme: false, new_years_ball: false, new_years_year: false, new_years_countdown: false, new_years_greeting: false, duel_stats: false, daily_friends: false, room_invites: false, friend_request_push: false, weekly_medals: false, diamonds: false, app_popup: false };
 
 /** Never reuse signed-in switches for a visitor or another player. */
 interface Loaded {
@@ -43,21 +43,28 @@ export function FlagsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (waitingForSession || !supabaseConfigured()) return;
     let stale = false;
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 8000);
+    let controller = new AbortController();
+    let timeout = 0;
+    let retry = 0;
     // Recheck on navigation without hiding the current player's UI.
-    async function refresh() {
+    async function refresh(attempt = 0) {
+      controller = new AbortController();
+      const { signal } = controller;
+      timeout = window.setTimeout(() => controller.abort(), 8000);
       try {
         const query = user
           ? getSupabase().from("feature_flags").select("key, enabled")
           : getSupabase().rpc("title_screen_modes");
-        const { data, error } = await query.abortSignal(controller.signal);
+        const { data, error } = await query.abortSignal(signal);
         if (error) throw error;
         const flags = Object.fromEntries((data ?? []).map((f: { key: string; enabled: boolean }) => [f.key, f.enabled]));
         if (!stale) setState({ user, flags });
       } catch {
         // A failed initial request must still let the player reach the menu.
-        if (!stale) setState((prev) => prev?.user === user ? prev : { user, flags: DEFAULTS });
+        if (stale) return;
+        setState((prev) => prev?.user === user ? prev : { user, flags: DEFAULTS });
+        // Those hide most of the game, so keep trying: after 1 second, then 2, 4, 8 and every 10.
+        retry = window.setTimeout(() => refresh(attempt + 1), Math.min(1000 * 2 ** attempt, 10_000));
       } finally {
         window.clearTimeout(timeout);
       }
@@ -66,6 +73,7 @@ export function FlagsProvider({ children }: { children: ReactNode }) {
     return () => {
       stale = true;
       window.clearTimeout(timeout);
+      window.clearTimeout(retry);
       controller.abort();
     };
   }, [waitingForSession, user, path]);

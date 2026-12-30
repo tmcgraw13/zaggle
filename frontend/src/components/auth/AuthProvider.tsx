@@ -1,7 +1,7 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { isAuthRetryableFetchError, type Session } from "@supabase/supabase-js";
 import { getSupabase, supabaseConfigured } from "@/lib/supabase";
 import type { IconType } from "@/utils/randomIcon";
 import { logDailyOpen } from "@/lib/events";
@@ -37,6 +37,9 @@ interface AuthContextValue {
   deleteAccount: () => Promise<void>;
 }
 
+// Without a connection, try again after 1 second, then 2, 4, 8 and every 10.
+const pause = (attempt: number) => new Promise((done) => setTimeout(done, Math.min(1000 * 2 ** attempt, 10_000)));
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -61,31 +64,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => noteWornAvatar(profile?.icon), [profile?.icon]);
 
+  const latestLoad = useRef(0);
   const loadProfile = useCallback(async (s: Session | null) => {
+    const load = ++latestLoad.current;
     if (!s) {
       setProfile(null);
       setStatus("signed-out");
       return;
     }
-    const { data, error } = await getSupabase()
-      .from("profiles")
-      .select("id, display_name, username, icon")
-      .eq("id", s.user.id)
-      .maybeSingle();
-    if (error) console.error("Failed to load profile:", error);
-    setProfile((data as Profile) ?? null);
-    // Players from before usernames existed pick one on their next visit.
-    setStatus(data?.username ? "ready" : "needs-profile");
+    for (let attempt = 0; ; attempt++) {
+      const { data, error } = await getSupabase()
+        .from("profiles")
+        .select("id, display_name, username, icon")
+        .eq("id", s.user.id)
+        .maybeSingle();
+      if (load !== latestLoad.current) return; // signed in or out since
+      if (!error) {
+        setProfile((data as Profile) ?? null);
+        // Players from before usernames existed pick one on their next visit.
+        setStatus(data?.username ? "ready" : "needs-profile");
+        return;
+      }
+      // Failing to load isn't having no profile: the form for new players would replace theirs.
+      console.warn("Failed to load profile:", error.message);
+      await pause(attempt);
+      if (load !== latestLoad.current) return;
+    }
   }, []);
 
   useEffect(() => {
     if (!configured) return;
     const supabase = getSupabase();
 
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      loadProfile(data.session);
-    });
+    let stopped = false;
+    (async () => {
+      for (let attempt = 0; !stopped; attempt++) {
+        const { data, error } = await supabase.auth.getSession();
+        if (stopped) return;
+        // An old session has to be renewed online. Until then the player isn't signed out.
+        if (error && isAuthRetryableFetchError(error)) {
+          await pause(attempt);
+          continue;
+        }
+        setSession(data.session);
+        return loadProfile(data.session);
+      }
+    })();
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
@@ -94,7 +118,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loadProfile(s);
       }
     });
-    return () => sub.subscription.unsubscribe();
+    return () => {
+      stopped = true;
+      sub.subscription.unsubscribe();
+    };
   }, [configured, loadProfile]);
 
   const sendCode = useCallback(async (phone: string) => {
